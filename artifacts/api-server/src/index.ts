@@ -2,21 +2,22 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { db, triggersTable } from "@workspace/db";
 import { eq, lt, and } from "drizzle-orm";
+import { setAlignedInterval } from "./lib/aligned-interval";
 
 const STUCK_TRIGGER_THRESHOLD_MS = 15 * 60 * 1000;
-const PERIODIC_SWEEP_INTERVAL_MS = 10 * 60 * 1000;
 const SELF_PING_INTERVAL_MS = 4 * 60 * 1000; // < Render's ~15 min idle window
 
 /**
  * Keep the free-tier instance warm: ping our own public URL every few minutes.
  * Render's spin-down timer resets on inbound traffic, so this prevents the slow
- * cold start that drops the first Telegram message. Hitting a DB-backed route
- * also keeps Neon awake. No-op when no public URL is known (local/dev).
+ * cold start that drops the first Telegram message. The ping hits /api/healthz,
+ * which does NOT query Postgres, so Neon can still scale to zero between the
+ * half-hourly jobs. No-op when no public URL is known (local/dev).
  */
 function startSelfPing(): void {
   const base = process.env.RENDER_EXTERNAL_URL || process.env.APP_BASE_URL;
   if (!base || process.env.NODE_ENV === "test") return;
-  const url = `${base.replace(/\/$/, "")}/api/healthz/db`;
+  const url = `${base.replace(/\/$/, "")}/api/healthz`;
   setInterval(() => {
     fetch(url).catch(() => {});
   }, SELF_PING_INTERVAL_MS).unref();
@@ -97,6 +98,6 @@ app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
   recoverStuckTriggersAtStartup();
-  setInterval(sweepStuckTriggers, PERIODIC_SWEEP_INTERVAL_MS).unref();
+  setAlignedInterval(sweepStuckTriggers);
   startSelfPing();
 });

@@ -6,6 +6,7 @@
 import { db, agentLogsTable, agentLogSummariesTable } from "@workspace/db";
 import { gte, desc } from "drizzle-orm";
 import { runModelWithHistory, type ChatMessage } from "./model-router";
+import { setAlignedInterval } from "../lib/aligned-interval";
 
 const ANALYSIS_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
 
@@ -188,8 +189,6 @@ export function startLogProcessor(): void {
     analyzeLogs(30).catch(console.error);
   }, 10_000); // 10s delay to let server fully start
 
-  // Then every 30 minutes
-  setInterval(() => {
-    analyzeLogs(30).catch(console.error);
-  }, ANALYSIS_INTERVAL_MS);
+  // Then every 30 minutes, on the shared hh:00 / hh:30 boundaries
+  setAlignedInterval(() => analyzeLogs(30), ANALYSIS_INTERVAL_MS);
 }

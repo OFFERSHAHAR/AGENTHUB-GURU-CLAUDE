@@ -29,6 +29,7 @@ import {
   getOpsChatId,
 } from "../lib/telegram-api.js";
 import { chainOptimaToPalgate } from "./palgate-chain.js";
+import { setAlignedInterval } from "../lib/aligned-interval.js";
 
 const SYNC_ACTION = "get_occupancy";
 
@@ -477,6 +478,6 @@ async function tickScheduler(): Promise<void> {
 
 export function startOptimaScheduler(): void {
   if (process.env.NODE_ENV === "test") return;
-  setInterval(tickScheduler, CHECK_INTERVAL_MS).unref();
+  setAlignedInterval(tickScheduler, CHECK_INTERVAL_MS);
   console.log("[optima-sync] scheduler started (checks every 30m, per-connector interval honoured)");
 }

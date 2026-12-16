@@ -11,12 +11,13 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Warm API + DB
-        # Hit a DB-touching endpoint so BOTH Render (app) and Neon (database)
-        # stay awake — /healthz alone wouldn't keep the DB warm.
+      - name: Warm API
+        # Keep only Render awake. Do NOT ping /api/healthz/db here: hitting the
+        # database every 5 minutes stops Neon from scaling to zero and uses up
+        # the free plan's compute hours by mid-month.
         run: |
-          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 https://agenthub-guru-claude-api.onrender.com/api/healthz/db)
-          echo "API /api/healthz/db -> $code"
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 https://agenthub-guru-claude-api.onrender.com/api/healthz)
+          echo "API /api/healthz -> $code"
       - name: Warm Frontend
         run: |
           code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 https://agenthub-guru-claude.onrender.com/)

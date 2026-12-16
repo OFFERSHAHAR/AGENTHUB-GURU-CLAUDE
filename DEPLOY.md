@@ -51,7 +51,7 @@ curl https://agenthub-guru-claude-api.onrender.com/api/healthz/db
 | `RESEND_*`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `WHATSAPP_*`, `N8N_BASE_URL`, `OLLAMA_*` | אינטגרציות |
 
 ## שמירה על השרת ער (free plan)
-- השרת עושה self-ping כל 4 דק' ל-`/api/healthz/db` (מעיר גם את Neon).
+- השרת עושה self-ping כל 4 דק' ל-`/api/healthz` (בלי מסד), כדי ש-Render לא יירדם. המשימות ברקע שניגשות למסד רצות יחד ב-:00 וב-:30, כך ש-Neon יכול להירדם ביניהן ולא לגמור את מכסת המחשוב החינמית.
 - workflow
   `keep-alive`
   ב-GitHub כל 5 דק'. GitHub משהה workflows מתוזמנים אחרי 60 יום בלי פעילות בריפו — אם הפינג נעלם, הפעל מחדש ב-Actions.

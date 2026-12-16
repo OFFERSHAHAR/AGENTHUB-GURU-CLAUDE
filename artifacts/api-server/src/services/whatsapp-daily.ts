@@ -13,6 +13,7 @@ import { db, agentsTable, assignmentsTable, clientsTable, settingsTable } from "
 import { eq, like, and } from "drizzle-orm";
 import { readSheet, buildDailyReport } from "./sheets-reader.js";
 import { sendWhatsAppText, normalisePhone } from "../lib/whatsapp-api.js";
+import { setAlignedInterval } from "../lib/aligned-interval.js";
 
 // ─── Settings keys ────────────────────────────────────────────────────────────
 const KEY_TO_PHONE      = "whatsapp_to_phone";           // owner/manager phone (E.164 digits)
@@ -385,23 +386,26 @@ export async function sendAllAssignmentsDailyWhatsApp(
 
 // ─── Scheduler ────────────────────────────────────────────────────────────────
 
-let schedulerInterval: ReturnType<typeof setInterval> | null = null;
+let schedulerStarted = false;
 
 /**
  * Start the daily WhatsApp scheduler.
- * Checks every minute if it's time to send (configurable hour, Israel TZ).
+ * Checks every 30 minutes (hh:00 and hh:30, together with the other jobs) if it's
+ * time to send (configurable hour, Israel TZ). It used to check every minute,
+ * which kept the Neon database awake around the clock.
  *
  * Two paths run in parallel:
  *  1. Per-assignment (new model) — reads all "whatsapp-daily" assignments with customization JSON
  *  2. Global settings (legacy)  — uses the settings table (backward compat for manual setup)
  */
 export function startWhatsAppScheduler(): void {
-  if (schedulerInterval) return;
+  if (schedulerStarted) return;
+  schedulerStarted = true;
 
   const KEY_LAST_SENT       = "whatsapp_last_sent_date";
   const KEY_ASSIGN_LAST_SENT = "whatsapp_assign_last_sent_date";
 
-  schedulerInterval = setInterval(async () => {
+  setAlignedInterval(async () => {
     try {
       const todayISO = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" });
       const nowIL    = new Date().toLocaleString("en-US", { timeZone: "Asia/Jerusalem" });
@@ -436,9 +440,9 @@ export function startWhatsAppScheduler(): void {
     } catch (err) {
       console.error("[whatsapp-scheduler] error:", err);
     }
-  }, 60_000).unref();
+  });
 
-  console.info("[whatsapp-scheduler] started — checking every minute");
+  console.info("[whatsapp-scheduler] started — checking every 30 minutes");
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

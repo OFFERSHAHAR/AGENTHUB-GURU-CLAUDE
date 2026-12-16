@@ -18,8 +18,9 @@ router.get("/health", (_req, res) => {
   res.json(data);
 });
 
-// Public, DB-touching health check — the keep-warm pings use it so both the
-// Render instance AND the Neon database stay awake (auth-protected routes 401).
+// Public, DB-touching health check for manual checks and monitoring only.
+// Do NOT point a frequent keep-warm ping here: it would keep the Neon database
+// awake around the clock and use up the free compute allowance mid-month.
 router.get("/healthz/db", async (_req, res) => {
   const started = Date.now();
   try {
