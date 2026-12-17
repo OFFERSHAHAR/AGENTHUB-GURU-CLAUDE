@@ -195,6 +195,8 @@ export interface MenuItem {
   sizes?: MenuSize[];
   choices?: MenuChoiceGroup[];
   extras?: MenuExtra[];
+  /** Other words customers use for this item (e.g. "ברד"). */
+  aliases?: string[];
   /** Ingredients the customer may ask to leave out (goes into the line note). */
   removable?: string[];
   available?: boolean;
@@ -291,7 +293,7 @@ export const DEFAULT_MENU: Menu = {
     {
       name: "שתייה קלה",
       items: [
-        { id: "cola", name: "קולה פחית", price: 12 },
+        { id: "cola", name: "קולה פחית", aliases: ["קוקה קולה", "קולה"], price: 12 },
         { id: "cola_zero", name: "קולה זירו פחית", price: 12 },
         { id: "sprite", name: "ספרייט פחית", price: 12 },
         { id: "sprite_zero", name: "ספרייט זירו פחית", price: 12 },
@@ -300,15 +302,15 @@ export const DEFAULT_MENU: Menu = {
         { id: "strawberry_banana", name: "תות בננה", price: 12 },
         { id: "nestea", name: "נסטי", price: 12 },
         { id: "soda", name: "סודה", price: 10 },
-        { id: "water", name: "מים מינרליים", price: 10 },
+        { id: "water", name: "מים מינרליים", aliases: ["מים", "בקבוק מים"], price: 10 },
       ],
     },
     {
       name: "בירה ומרגריטה",
       items: [
-        { id: "estrella_draft", name: "בירה חבית אסטרלה דאם 330 מ״ל", description: "אלכוהול — מגיל 18", price: 16 },
-        { id: "frozen_margarita_alc", name: "מרגריטה אלכוהולית קפואה 330 מ״ל", description: "אלכוהול — מגיל 18", price: 16 },
-        { id: "frozen_margarita", name: "מרגריטה קפואה (ללא אלכוהול) 330 מ״ל", price: 10 },
+        { id: "estrella_draft", name: "בירה חבית אסטרלה דאם 330 מ״ל", description: "אלכוהול — מגיל 18", aliases: ["בירה", "אסטרלה"], price: 16 },
+        { id: "frozen_margarita_alc", name: "מרגריטה אלכוהולית קפואה 330 מ״ל", description: "אלכוהול — מגיל 18", aliases: ["מרגריטה עם אלכוהול"], price: 16 },
+        { id: "frozen_margarita", name: "מרגריטה קפואה (ללא אלכוהול) 330 מ״ל", description: "ברד מרגריטה קפוא ומרענן", aliases: ["ברד", "ברד מרגריטה", "סלאש"], price: 10 },
       ],
     },
     {
@@ -326,4 +328,5 @@ export const NONA_BUSINESS_INFO = `שם: NoNa — New York Style Pizza, אילת
 פיצות: מגש ניו יורקי, בצק דק עם שוליים פריכים
 משלוחים: דרך וולט או אפליקציית בא לי בקליק. בבוט מזמינים לאיסוף עצמי בלבד
 תשלום: במקום, בעת האיסוף
+קינוחים: בסניף יש גלידת סופט-סרב, אבל היא לא חלק מתפריט ההזמנות בבוט. מי שמחפש משהו מתוק/קר להזמנה — מרגריטה קפואה (ברד) בלי אלכוהול
 אינסטגרם: instagram.com/nona_eilat`;

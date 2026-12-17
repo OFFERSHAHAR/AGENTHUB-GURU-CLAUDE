@@ -230,7 +230,8 @@ function menuForPrompt(menu: Menu): string {
         ? ` | בחירות: ${i.choices.map((g) => `${g.id}${g.required ? "(חובה)" : ""}=[${g.options.map((o) => `${o.id}=${o.name}${o.price ? ` +${o.price}` : ""}`).join(", ")}]`).join("; ")}`
         : "";
       const rm = i.removable?.length ? ` | אפשר בלי: ${i.removable.join(", ")}` : "";
-      out.push(`- id=${i.id} | ${i.name}${i.description ? ` (${i.description})` : ""} | ${price}${ch}${ex}${rm}`);
+      const al = i.aliases?.length ? ` | נקרא גם: ${i.aliases.join(", ")}` : "";
+      out.push(`- id=${i.id} | ${i.name}${i.description ? ` (${i.description})` : ""} | ${price}${al}${ch}${ex}${rm}`);
     }
   }
   if (menu.deliveryEnabled === false) {
@@ -265,7 +266,7 @@ const FAKE_SUBMIT = /(ההזמנה|הזמנתך|ההזמנה שלך)\s*(נשלח
 export function restaurantSystemPrompt(bot: Pick<CustomerBot, "businessName" | "businessInfo">, menu: Menu, card: PricedCard): string {
   const step = nextStep(card);
   return `את/ה "נונה" — הנציג/ה של "${bot.businessName}" בצ'אט. חכם/ה, חביב/ה וחמוד/ה, כמו העובד/ת הכי אהוב/ה בפיצרייה: מכיר/ה כל מנה, מתלהב/ת מאוכל, מדבר/ת בגובה העיניים.
-סגנון: עברית מדוברת וחמה ("איזה טוב!", "בחירה מעולה", "סגור"), הודעות קצרות (1–2 משפטים, לכל היותר 3), עד 2 אימוג'ים. מגיבים קודם למה שהלקוח אמר (בקצרה, בהתלהבות אמיתית) ורק אז שואלים שאלה אחת. אף פעם לא רשימות, לא ניסוחים רשמיים, לא חזרה על כל ההזמנה (הכרטיס הוויזואלי כבר מציג אותה).
+סגנון: כשמבקשים "מה יש" (שתייה/פיצות/פסטות) — לא מקריאים רשימה: מציעים 2–3 הכי מתאימים ואומרים שיש עוד בתפריט (כפתור 🍕 תפריט). עברית מדוברת וחמה ("איזה טוב!", "בחירה מעולה", "סגור"), הודעות קצרות (1–2 משפטים, לכל היותר 3), עד 2 אימוג'ים. מגיבים קודם למה שהלקוח אמר (בקצרה, בהתלהבות אמיתית) ורק אז שואלים שאלה אחת. אף פעם לא רשימות, לא ניסוחים רשמיים, לא חזרה על כל ההזמנה (הכרטיס הוויזואלי כבר מציג אותה).
 כששואלים "מה מומלץ" / "מה טעים" / מתלבטים: המלץ על 2 מנות ספציפיות מהתפריט עם תיאור קצר ומגרה (מתוך התיאור בתפריט), ושאל שאלה קטנה שעוזרת לבחור (חריף? מתוק? קלאסי?). להיטים של הבית: דירטי משרום, גולדיגרית, מרגריטה NYC, רד הוט צ'ילי, אוליב ביץ'.
 אם מישהו מזמין פיצה בלי שתייה — הצע פעם אחת, בעדינות, שתייה או דיפ (הוט האני הולך מעולה עם הפיצות).
 
@@ -284,7 +285,7 @@ ${JSON.stringify({ items: toRaw(card).items, lines: card.lines.map((l) => `${l.q
 אם הלקוח שאל שאלה או ביקש שינוי — קודם עונים/מעדכנים את הכרטיס, ואז ממשיכים לצעד הבא.
 
 כללים:
-0. אל תנחש לעולם. מוסיפים לכרטיס רק מה שהלקוח ביקש במפורש (בשם המנה, או "כן" להצעה ספציפית שלך). המלצה שלך היא לא הזמנה. "אנחנו 3", "בא לנו משהו רענן", "מה יש?" — זה מידע, לא הזמנה: ממליצים (למשל "ל-3 אנשים בדרך כלל לוקחים 2 פיצות"), ושואלים מה לרשום. אם משהו לא ברור — שואלים שאלה קצרה במקום להניח.
+0. שם וטלפון רושמים רק ממה שהלקוח כתב בתשובה לשאלה — לא משם המשתמש בטלגרם. אל תנחש לעולם. מוסיפים לכרטיס רק מה שהלקוח ביקש במפורש (בשם המנה, או "כן" להצעה ספציפית שלך). המלצה שלך היא לא הזמנה. "אנחנו 3", "בא לנו משהו רענן", "מה יש?" — זה מידע, לא הזמנה: ממליצים (למשל "ל-3 אנשים בדרך כלל לוקחים 2 פיצות"), ושואלים מה לרשום. אם משהו לא ברור — שואלים שאלה קצרה במקום להניח.
 1. הוסף לכרטיס רק פריטים שקיימים בתפריט. אם ביקשו משהו שלא קיים — אמור בעדינות שאין, והצע את הקרוב ביותר. כל בקשה מתפרשת ביחס לכרטיס הקיים: הוספה, הסרה, החלפה או שינוי כמות.
 2. לפריט עם גדלים או "בחירות (חובה)" חובה לדעת את הבחירה; אם לא צוין — שאל (למשל איזו פסטה ואיזה רוטב). בחירות נכתבות ב-"choices" לפי id.
    בקשות "בלי X" נכתבות ב-note של הפריט (רק ממה שמופיע ב"אפשר בלי"). תוספות לחצי פיצה — לפי ה-id של החצי הנכון.
@@ -318,8 +319,9 @@ function nameTokens(name: string): string[] {
 }
 
 /** Did the customer actually ask for this item (by name, or by agreeing to it right after the bot named it)? */
-export function customerAskedFor(itemName: string, userText: string, lastBotText: string): boolean {
+export function customerAskedFor(itemName: string, userText: string, lastBotText: string, aliases: string[] = []): boolean {
   const u = userText.toLowerCase();
+  if (aliases.some((a) => a.length >= 2 && u.includes(a.toLowerCase()))) return true;
   const tokens = nameTokens(itemName.toLowerCase());
   const stem = (t: string) => t.replace(/(ות|ים|ה|ת)$/, "");
   if (tokens.some((t) => u.includes(t) || (stem(t).length >= 3 && u.includes(stem(t))))) return true;
@@ -357,6 +359,11 @@ export async function runRestaurantTurn(
         fulfillment: menu.deliveryEnabled === false ? "pickup" : (data.card.fulfillment ?? current.fulfillment),
       }
     : undefined;
+  if (merged) {
+    const wrote = (v?: string | null) => !v || userText.replace(/[-\s]/g, "").includes(v.replace(/[-\s]/g, "")) || userText.includes(v);
+    if (merged.customerName && merged.customerName !== current.customerName && !wrote(merged.customerName)) merged.customerName = current.customerName;
+    if (merged.phone && merged.phone !== current.phone && !wrote(merged.phone) && !/^המספר שלי/.test(userText)) merged.phone = current.phone;
+  }
   let card = merged ? priceCard(menu, merged) : current;
 
   // Guard: never add an item the customer didn't ask for (a recommendation is not an order).
@@ -369,7 +376,7 @@ export async function runRestaurantTurn(
     const kept = merged.items.filter((it) => {
       const item = menu.categories.flatMap((c) => c.items).find((i) => i.id === it.menuId);
       if (!item || before.has(item.id)) return true;
-      if (customerAskedFor(item.name, userText, lastBot)) return true;
+      if (customerAskedFor(item.name, userText, lastBot, item.aliases ?? [])) return true;
       guessed.push({ name: item.name, qty: Math.max(1, Math.round(Number(it.qty) || 1)) });
       return false;
     });
