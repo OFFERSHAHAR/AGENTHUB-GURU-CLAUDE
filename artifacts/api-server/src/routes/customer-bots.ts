@@ -458,6 +458,13 @@ router.get("/tg-bot/:id/app", (_req, res) => {
 });
 
 router.get("/tg-bot/:id/app-data", async (req, res): Promise<void> => {
+  // Without Telegram initData (e.g. a browser preview) the menu is still shown, read-only.
+  if (!req.get("x-telegram-init-data")) {
+    const [pub] = await db.select().from(customerBotsTable).where(eq(customerBotsTable.id, Number(req.params.id)));
+    if (!pub || pub.kind !== "restaurant_orders" || !pub.active) { res.status(404).json({ error: "not_found" }); return; }
+    res.json({ businessName: pub.businessName, menu: parseMenu(pub.menuJson), card: null, profile: null });
+    return;
+  }
   const auth = await miniAppAuth(req, res);
   if (!auth) return;
   const { bot, userId } = auth;
