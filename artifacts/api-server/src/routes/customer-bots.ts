@@ -251,6 +251,14 @@ async function handleUpdate(bot: CustomerBot, update: TgUpdate): Promise<void> {
       await send(bot.botToken, chatId, bot.kind === "restaurant_orders"
         ? "✅ מחובר! מעכשיו כל הזמנה מאושרת תגיע לכאן כבון עם כפתורי סטטוס."
         : "✅ מחובר! פניות ולידים יגיעו לכאן.");
+      if (bot.kind === "restaurant_orders") {
+        // Deliver open orders that arrived before a ticket chat was bound.
+        const since = new Date(Date.now() - 6 * 3600 * 1000);
+        const missed = await db.select().from(restaurantOrdersTable)
+          .where(and(eq(restaurantOrdersTable.botId, bot.id), eq(restaurantOrdersTable.status, "new"), gte(restaurantOrdersTable.createdAt, since)));
+        const bound = { ...bot, ownerChatId: chatId };
+        for (const o of missed.filter((x) => !x.kitchenMessageId)) await sendKitchenTicket(bound, o);
+      }
     } else {
       await send(bot.botToken, chatId, "קוד שגוי.");
     }
