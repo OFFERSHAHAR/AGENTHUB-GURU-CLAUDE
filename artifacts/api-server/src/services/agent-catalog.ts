@@ -306,6 +306,16 @@ export const DEFAULT_MENU: Menu = {
       ],
     },
     {
+      name: "גלידות סופט-סרב",
+      items: [
+        { id: "softserve_classic", name: "סופט-סרב אמריקאי", description: "גלידת סופט-סרב שמיוצרת במקום", aliases: ["גלידה", "סופט", "סופט סרב"], price: 10 },
+        { id: "softserve_dubai", name: "סופט-סרב דובאי", description: "קרם פיסטוק, קדאיף ושוקולד חלב", aliases: ["דובאי", "גלידה דובאי"], price: 28 },
+        { id: "softserve_pineapple", name: "סופט-סרב אננס קוקוס", description: "אננס וקוקוס", aliases: ["אננס", "קוקוס"], price: 22 },
+        { id: "softserve_strawberry", name: "סופט-סרב תות פטל", description: "תותים וקראנץ' פטל", aliases: ["תות", "פטל"], price: 22 },
+        { id: "croissant_icecream", name: "קרואסון גלידה", description: "קרואסון חמאה ממולא גלידה", aliases: ["קרואסון"], price: 26 },
+      ],
+    },
+    {
       name: "בירה ומרגריטה",
       items: [
         { id: "estrella_draft", name: "בירה חבית אסטרלה דאם 330 מ״ל", description: "אלכוהול — מגיל 18", aliases: ["בירה", "אסטרלה"], price: 16 },
@@ -328,5 +338,5 @@ export const NONA_BUSINESS_INFO = `שם: NoNa — New York Style Pizza, אילת
 פיצות: מגש ניו יורקי, בצק דק עם שוליים פריכים
 משלוחים: דרך וולט או אפליקציית בא לי בקליק. בבוט מזמינים לאיסוף עצמי בלבד
 תשלום: במקום, בעת האיסוף
-קינוחים: בסניף יש גלידת סופט-סרב, אבל היא לא חלק מתפריט ההזמנות בבוט. מי שמחפש משהו מתוק/קר להזמנה — מרגריטה קפואה (ברד) בלי אלכוהול
+קינוחים: גלידות סופט-סרב (מיוצרות במקום) — אפשר להזמין לאיסוף
 אינסטגרם: instagram.com/nona_eilat`;

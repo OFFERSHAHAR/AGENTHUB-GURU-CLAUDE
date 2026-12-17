@@ -148,7 +148,7 @@
   const cur = () => (menu && menu.currency) || "₪";
   const allItems = () => menu.categories.flatMap((c) => c.items);
   const itemById = (id) => allItems().find((i) => i.id === id);
-  const catEmoji = (name) => /פיצ/.test(name) ? "🍕" : /פסט/.test(name) ? "🍝" : /סלט/.test(name) ? "🥗" : /דיפ/.test(name) ? "🫙" : /בירה|מרגריטה/.test(name) ? "🍺" : /שתי/.test(name) ? "🥤" : "🍽️";
+  const catEmoji = (name) => /פיצ/.test(name) ? "🍕" : /פסט/.test(name) ? "🍝" : /סלט/.test(name) ? "🥗" : /דיפ/.test(name) ? "🫙" : /בירה|מרגריטה/.test(name) ? "🍺" : /גלידה|גלידות|קינוח/.test(name) ? "🍦" : /שתי/.test(name) ? "🥤" : "🍽️";
   const emojiFor = (id) => { const c = menu.categories.find((c) => c.items.some((i) => i.id === id)); return c ? catEmoji(c.name) : "🍽️"; };
 
   function toast(msg) {

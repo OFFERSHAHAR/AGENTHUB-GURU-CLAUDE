@@ -690,6 +690,13 @@ export async function bootstrapBotsFromEnv(): Promise<void> {
   try {
     const existing = await db.select().from(customerBotsTable).where(eq(customerBotsTable.botToken, token));
     if (existing.length) {
+      if (process.env.BOOTSTRAP_RESTAURANT_SYNC === "1") {
+        // Keep the demo bot's menu + business info in step with the code (overwrites UI edits).
+        await db.update(customerBotsTable)
+          .set({ menuJson: JSON.stringify(DEFAULT_MENU), businessInfo: NONA_BUSINESS_INFO })
+          .where(eq(customerBotsTable.id, existing[0].id));
+        logger.info({ botId: existing[0].id }, "[customer-bots] bootstrap bot menu/info synced from code");
+      }
       await registerWebhook(existing[0]);
       logger.info({ botId: existing[0].id }, "[customer-bots] bootstrap bot exists, webhook refreshed");
       return;

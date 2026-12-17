@@ -408,7 +408,7 @@ function categoryEmoji(menu: Menu, menuId: string): string {
   if (/דיפ|רוטב/.test(cat)) return "🫙";
   if (/בירה|אלכוהול/.test(cat)) return "🍺";
   if (/שתי/.test(cat)) return "🥤";
-  if (/קינוח|גלידה/.test(cat)) return "🍦";
+  if (/קינוח|גלידה|גלידות/.test(cat)) return "🍦";
   return "🍽️";
 }
 
