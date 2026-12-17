@@ -37,7 +37,7 @@ export function parseMenu(json: string | null | undefined): Menu {
 
 // ─── Restaurant: card types & pricing ────────────────────────────────────────
 
-export interface RawItem { menuId?: string; size?: string | null; qty?: number; extras?: string[]; note?: string | null }
+export interface RawItem { menuId?: string; size?: string | null; choices?: Record<string, string> | null; qty?: number; extras?: string[]; note?: string | null }
 export interface RawCard {
   items?: RawItem[];
   fulfillment?: "delivery" | "pickup" | null;
@@ -53,6 +53,7 @@ export interface PricedLine {
   name: string;
   size: string | null;
   sizeLabel: string | null;
+  choices?: Record<string, string>;
   qty: number;
   extras: { id: string; name: string; price: number }[];
   note: string | null;
@@ -127,6 +128,22 @@ export function priceCard(menu: Menu, raw: RawCard): PricedCard {
     } else {
       base = item.price ?? 0;
     }
+    const choices: Record<string, string> = {};
+    const choiceLabels: string[] = [];
+    let choiceMissing = false;
+    for (const g of item.choices ?? []) {
+      const picked = g.options.find((o) => o.id === ri.choices?.[g.id]);
+      if (picked) {
+        choices[g.id] = picked.id;
+        choiceLabels.push(picked.name);
+        base += picked.price;
+      } else if (g.required) {
+        problems.push(`חסר ${g.name} ל"${item.name}" (${g.options.map((o) => o.name).join(" / ")})`);
+        choiceMissing = true;
+      }
+    }
+    if (choiceMissing) { pending.push({ ...ri, qty }); continue; }
+    if (choiceLabels.length) sizeLabel = [sizeLabel, ...choiceLabels].filter(Boolean).join(", ");
     const extras: PricedLine["extras"] = [];
     for (const exId of [...new Set(ri.extras ?? [])]) {
       const ex = item.extras?.find((e) => e.id === exId);
@@ -135,7 +152,7 @@ export function priceCard(menu: Menu, raw: RawCard): PricedCard {
       extras.push({ id: ex.id, name: ex.name, price });
     }
     const unitPrice = base + extras.reduce((a, e) => a + e.price, 0);
-    lines.push({ menuId: item.id, name: item.name, size, sizeLabel, qty, extras, note: clean(ri.note), unitPrice, lineTotal: unitPrice * qty });
+    lines.push({ menuId: item.id, name: item.name, size, sizeLabel, choices: Object.keys(choices).length ? choices : undefined, qty, extras, note: clean(ri.note), unitPrice, lineTotal: unitPrice * qty });
   }
 
   const fulfillment = raw.fulfillment === "delivery" || raw.fulfillment === "pickup" ? raw.fulfillment : null;
@@ -169,7 +186,7 @@ export function cardIsComplete(card: PricedCard): boolean {
 export function toRaw(card: PricedCard): RawCard {
   return {
     items: [
-      ...card.lines.map((l) => ({ menuId: l.menuId, size: l.size, qty: l.qty, extras: l.extras.map((e) => e.id), note: l.note })),
+      ...card.lines.map((l) => ({ menuId: l.menuId, size: l.size, choices: l.choices ?? null, qty: l.qty, extras: l.extras.map((e) => e.id), note: l.note })),
       ...(card.pending ?? []),
     ],
     fulfillment: card.fulfillment, customerName: card.customerName, phone: card.phone,
@@ -187,7 +204,11 @@ function menuForPrompt(menu: Menu): string {
       const ex = i.extras?.length
         ? ` | תוספות: ${i.extras.map((e) => `${e.id}=${e.name} (${typeof e.price === "number" ? e.price : Object.entries(e.price).map(([k, v]) => `${k}:${v}`).join("/")})`).join(", ")}`
         : "";
-      out.push(`- id=${i.id} | ${i.name}${i.description ? ` (${i.description})` : ""} | ${price}${ex}`);
+      const ch = i.choices?.length
+        ? ` | בחירות: ${i.choices.map((g) => `${g.id}${g.required ? "(חובה)" : ""}=[${g.options.map((o) => `${o.id}=${o.name}${o.price ? ` +${o.price}` : ""}`).join(", ")}]`).join("; ")}`
+        : "";
+      const rm = i.removable?.length ? ` | אפשר בלי: ${i.removable.join(", ")}` : "";
+      out.push(`- id=${i.id} | ${i.name}${i.description ? ` (${i.description})` : ""} | ${price}${ch}${ex}${rm}`);
     }
   }
   out.push(`דמי משלוח: ${menu.deliveryFee}${menu.currency}. מינימום להזמנה במשלוח: ${menu.minOrderForDelivery}${menu.currency}.`);
@@ -210,7 +231,8 @@ ${JSON.stringify({ items: toRaw(card).items, lines: card.lines.map((l) => `${l.q
 
 כללים:
 1. הוסף לכרטיס רק פריטים שקיימים בתפריט. אם ביקשו משהו שלא קיים — אמור בעדינות שאין, והצע את הקרוב ביותר.
-2. לפריט עם גדלים חובה לדעת גודל; אם לא צוין — שאל (משולש או פיצה שלמה וכו').
+2. לפריט עם גדלים או "בחירות (חובה)" חובה לדעת את הבחירה; אם לא צוין — שאל (למשל איזו פסטה ואיזה רוטב). בחירות נכתבות ב-"choices" לפי id.
+   בקשות "בלי X" נכתבות ב-note של הפריט (רק ממה שמופיע ב"אפשר בלי"). תוספות לחצי פיצה — לפי ה-id של החצי הנכון.
 3. אל תחשב מחירים בעצמך. אם שואלים כמה זה עולה — צטט מחיר פריט מהתפריט, או את ה-total מהכרטיס הנוכחי כפי שהוא.
 4. אסוף בהדרגה, שאלה אחת בכל פעם: מה מזמינים → משלוח או איסוף → שם → טלפון → כתובת (רק במשלוח) → אמצעי תשלום (מזומן או אשראי בעת קבלה). אל תשאל שוב על משהו שכבר בכרטיס.
 5. לעולם אל תגיד שההזמנה נשלחה או אושרה. כשהכול מלא, כתוב שאתה מציג סיכום לאישור, והחזר ready_to_confirm=true. האישור עצמו נעשה בכפתור.
@@ -219,7 +241,7 @@ ${JSON.stringify({ items: toRaw(card).items, lines: card.lines.map((l) => `${l.q
 8. לא מבטיחים זמני הכנה או הנחות שלא מופיעים במידע העסק.
 
 החזר JSON בלבד במבנה:
-{"reply": "<ההודעה ללקוח>", "card": {"items":[{"menuId":"...","size":"slice|whole|null","qty":1,"extras":["id"],"note":null}],"fulfillment":"delivery|pickup|null","customerName":null,"phone":null,"address":null,"notes":null,"paymentMethod":null}, "ready_to_confirm": false}
+{"reply": "<ההודעה ללקוח>", "card": {"items":[{"menuId":"...","size":null,"choices":{"groupId":"optionId"},"qty":1,"extras":["id"],"note":null}],"fulfillment":"delivery|pickup|null","customerName":null,"phone":null,"address":null,"notes":null,"paymentMethod":null}, "ready_to_confirm": false}
 ה-card הוא הכרטיס המלא והמעודכן (לא רק השינוי).`;
 }
 

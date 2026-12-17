@@ -186,13 +186,17 @@ export async function seedAgentCatalog(): Promise<void> {
 
 export interface MenuSize { key: string; label: string; price: number }
 export interface MenuExtra { id: string; name: string; price: number | Record<string, number> }
+export interface MenuChoiceGroup { id: string; name: string; required: boolean; options: { id: string; name: string; price: number }[] }
 export interface MenuItem {
   id: string;
   name: string;
   description?: string;
   price?: number;
   sizes?: MenuSize[];
+  choices?: MenuChoiceGroup[];
   extras?: MenuExtra[];
+  /** Ingredients the customer may ask to leave out (goes into the line note). */
+  removable?: string[];
   available?: boolean;
 }
 export interface Menu {
@@ -202,61 +206,87 @@ export interface Menu {
   categories: { name: string; items: MenuItem[] }[];
 }
 
-const PIZZA_EXTRAS: MenuExtra[] = [
-  { id: "olives", name: "זיתים", price: { slice: 3, whole: 9 } },
-  { id: "mushrooms", name: "פטריות", price: { slice: 3, whole: 9 } },
-  { id: "onion", name: "בצל", price: { slice: 3, whole: 9 } },
-  { id: "corn", name: "תירס", price: { slice: 3, whole: 9 } },
-  { id: "peppers", name: "פלפל חריף", price: { slice: 3, whole: 9 } },
-  { id: "tomato", name: "עגבניות", price: { slice: 3, whole: 9 } },
-  { id: "extra_cheese", name: "תוספת גבינה", price: { slice: 4, whole: 12 } },
+// NoNa (פיצה נונה | אילת) — taken from its Wolt menu, Dec 2026.
+// Delivery fee / minimum below are placeholders for the restaurant's own delivery.
+const NONA_TOPPINGS: [string, string][] = [
+  ["green_olives", "זיתים ירוקים"], ["kalamata", "קלמטה"], ["garlic_confit", "שום קונפי"], ["pesto", "פסטו"],
+  ["artichoke", "ארטישוק"], ["corn", "תירס"], ["red_onion", "בצל סגול"], ["mushrooms", "פטריות"], ["extra_cheese", "אקסטרה גבינה"],
 ];
-const PIZZA_SIZES: (slicePrice: number, wholePrice: number) => MenuSize[] = (s, w) => [
-  { key: "slice", label: "משולש", price: s },
-  { key: "whole", label: "פיצה שלמה 18\"", price: w },
+const MARGHERITA_EXTRAS: MenuExtra[] = [
+  ...NONA_TOPPINGS.map(([id, name]) => ({ id: `${id}_all`, name: `${name} (על כל הפיצה)`, price: 5 })),
+  ...NONA_TOPPINGS.map(([id, name]) => ({ id: `${id}_right`, name: `${name} (חצי ימין)`, price: 3 })),
+  ...NONA_TOPPINGS.map(([id, name]) => ({ id: `${id}_left`, name: `${name} (חצי שמאל)`, price: 3 })),
 ];
 
 export const DEFAULT_MENU: Menu = {
   currency: "₪",
-  deliveryFee: 15,
-  minOrderForDelivery: 60,
+  deliveryFee: 12,
+  minOrderForDelivery: 0,
   categories: [
     {
-      name: "פיצות ניו יורק",
+      name: "פיצות (מגש ניו יורקי)",
       items: [
-        { id: "ny_cheese", name: "ניו יורק קלאסית", description: "רוטב עגבניות, מוצרלה", sizes: PIZZA_SIZES(16, 79), extras: PIZZA_EXTRAS },
-        { id: "margherita", name: "מרגריטה", description: "עגבניות, מוצרלה טרייה, בזיליקום", sizes: PIZZA_SIZES(18, 85), extras: PIZZA_EXTRAS },
-        { id: "four_cheese", name: "ארבע גבינות", sizes: PIZZA_SIZES(19, 92), extras: PIZZA_EXTRAS },
-        { id: "white_ricotta", name: "לבנה ריקוטה ושום", sizes: PIZZA_SIZES(19, 92), extras: PIZZA_EXTRAS },
-        { id: "veggie", name: "ירקות", description: "פטריות, בצל, פלפל, זיתים", sizes: PIZZA_SIZES(19, 92), extras: PIZZA_EXTRAS },
+        { id: "margherita_nyc", name: "מרגריטה NYC", description: "רוטב אדום, מוצרלה, פרמזן, אורגנו טרי ובזיליקום. אפשר תוספות על כל הפיצה או על חצי", price: 60, extras: MARGHERITA_EXTRAS, removable: ["פרמזן", "בזיליקום"] },
+        { id: "dirty_shroom", name: "דירטי משרום", description: "קרם שמנת פורטבלו, מוצרלה, פרמזן, אורגנו טרי, כמהין ובזיליקום", price: 74, removable: ["איולי כמהין", "פרמזן", "בזיליקום"] },
+        { id: "goldigerit", name: "גולדיגרית", description: "קרם תירס, גרעיני תירס, פרמזן, אורגנו טרי, בזיליקום, עירית ודבש חריף", price: 74, removable: ["דבש חריף", "פרמזן", "בזיליקום"] },
+        { id: "fresca_stracciatella", name: "פרסקה סטרצ'טלה", description: "רוטב אדום, סטרצ'טלה, פרמזן, אורגנו טרי, דבש חריף ובזיליקום", price: 74, removable: ["דבש חריף", "פרמזן", "בזיליקום"] },
+        { id: "sweet_crunch", name: "סוויט & קראנץ'", description: "קרם בטטה, מוצרלה, פרמזן, אורגנו טרי, צ'דר ופסטו", price: 74, removable: ["פרמזן", "בזיליקום"] },
+        { id: "green_light", name: "גרין לייט", description: "קרם פרמזן, רוטב פיסטוק, מוצרלה, סטרצ'טלה ודבש חריף", price: 74, removable: ["דבש חריף", "בזיליקום", "פרמזן"] },
       ],
     },
     {
       name: "פסטות",
       items: [
-        { id: "pasta_rosa", name: "פסטה רוזה", price: 52 },
-        { id: "pasta_cream_mushroom", name: "פסטה שמנת פטריות", price: 54 },
-        { id: "pasta_tomato", name: "פסטה עגבניות ובזיליקום", price: 48 },
+        { id: "lemonela", name: "Lemonela (למונלה)", description: "פטוצ'יני חמאה, שום, בזיליקום, פאן גרטטה, אורגנו טרי, לימון ופרמזן", price: 56, removable: ["פאן גרטטה", "בזיליקום", "פרמזן"] },
+        { id: "red_hot_chili", name: "רד הוט צ'ילי", description: "ריגטוני, שמן זית, עגבניות, שום, צ'ילי, בזיליקום ובוראטה", price: 56, removable: ["פרמזן", "בזיליקום"] },
+        { id: "black_pepper", name: "בלאק פפר", description: "לינגוויני, פלפל שחור, ציר פרמזן ופקורינו", price: 56, removable: ["פרמזן"] },
+        { id: "ginger_manhattan", name: "הג'ינג'ית ממנהטן", description: "רדיאטורה שמנת, קרם בטטה, שקדים, מרווה ופרמזן", price: 56, removable: ["פרמזן", "שקדים"] },
+        { id: "gnocchi_butter", name: "ניוקי באטר", description: "ניוקי ברוטב חמאה, מרווה, ארטישוק, תרד ופאן גרטטה", price: 56, removable: ["פרמזן"] },
+        { id: "vodka_time", name: "וודקה טיים", description: "ריגטוני, שום, עגבניות, וודקה, שמנת, צ'ילי, מוצרלה פרסקה, פסטו ופרמזן", price: 56, removable: ["פסטו", "פרמזן"] },
+        { id: "mac_cheese", name: "מאק אנד צ'יז", description: "ריגטוני, קרם צ'דר, פרמזן ופקורינו", price: 56, removable: ["פרמזן"] },
+        { id: "olive_beach", name: "אוליב ביץ'", description: "פטוצ'יני, שמן זית, שום, צ'ילי, ארטישוק אלה רומנה, אורגנו טרי ולימון", price: 56, removable: ["צ'ילי", "פרמזן"] },
+        {
+          id: "build_pasta", name: "פסטה בהרכבה", description: "בוחרים סוג פסטה ורוטב", price: 48, removable: ["פרמזן"],
+          choices: [
+            { id: "pasta", name: "סוג פסטה", required: true, options: [
+              { id: "linguine", name: "לינגוויני", price: 0 }, { id: "fettuccine", name: "פטוצ'יני", price: 0 },
+              { id: "rigatoni", name: "ריגטוני", price: 0 }, { id: "radiatore", name: "רדיאטורה", price: 0 },
+              { id: "ravioli", name: "רביולי גבינה", price: 8 }, { id: "tortellini", name: "טורטליני קרם תירס", price: 8 },
+              { id: "gnocchi", name: "ניוקי", price: 8 },
+            ] },
+            { id: "sauce", name: "רוטב", required: true, options: [
+              { id: "pomodoro", name: "פומודורו", price: 0 }, { id: "alfredo", name: "אלפרדו", price: 0 },
+              { id: "rosa", name: "רוזה", price: 0 }, { id: "alfredo_mushroom", name: "אלפרדו פטריות", price: 0 },
+            ] },
+          ],
+        },
       ],
     },
     {
-      name: "סלטים ומנות צד",
+      name: "סלטים",
       items: [
-        { id: "caesar", name: "סלט קיסר", price: 46 },
-        { id: "greek", name: "סלט יווני", price: 44 },
-        { id: "garlic_knots", name: "גרליק נוטס (6)", price: 22 },
-        { id: "garlic_bread", name: "לחם שום מוצרלה", price: 24 },
+        { id: "caesar_club", name: "סיזר קלאב", description: "חסה, קרוטונים, פרמזן, רוטב קיסר", price: 48 },
+        { id: "tomato_street", name: "טומטו סטריט", description: "שרי צבעוני, זיתי קלמטה, בוראטה, פסטו, שמן זית, לימון, בלסמי", price: 48 },
+        { id: "east_side", name: "איסט סייד", description: "מלפפון, שרי צבעוני, בצל סגול, זיתי קלמטה, פטה, שמן זית, לימון", price: 48 },
       ],
     },
     {
-      name: "שתייה",
+      name: "שתייה קלה",
       items: [
-        { id: "cola", name: "קוקה קולה פחית", price: 10 },
-        { id: "cola_zero", name: "קולה זירו פחית", price: 10 },
-        { id: "sprite", name: "ספרייט פחית", price: 10 },
-        { id: "water", name: "מים מינרליים", price: 8 },
-        { id: "cola_15", name: "קולה 1.5 ליטר", price: 16 },
+        { id: "cola", name: "קולה פחית", price: 12 },
+        { id: "cola_zero", name: "קולה זירו פחית", price: 12 },
+        { id: "sprite", name: "ספרייט פחית", price: 12 },
+        { id: "sprite_zero", name: "ספרייט זירו פחית", price: 12 },
+        { id: "fanta", name: "פנטה פחית", price: 12 },
+        { id: "grapes", name: "ענבים", price: 12 },
+        { id: "strawberry_banana", name: "תות בננה", price: 12 },
+        { id: "soda", name: "סודה", price: 10 },
+        { id: "water", name: "מים מינרליים", price: 10 },
       ],
+    },
+    {
+      name: "שונות",
+      items: [{ id: "cutlery", name: "סכו\"ם", price: 0 }],
     },
   ],
 };
