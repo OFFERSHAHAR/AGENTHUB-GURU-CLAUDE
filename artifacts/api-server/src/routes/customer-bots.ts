@@ -11,11 +11,13 @@ import {
   db, customerBotsTable, customerBotSessionsTable, restaurantOrdersTable, type CustomerBot,
 } from "@workspace/db";
 import { logger } from "../lib/logger";
+import { verifyTelegramInitData } from "../lib/telegram-init-data";
+import NONA_ORDER_HTML from "../miniapp/nona-order.html";
 import { AGENT_TEMPLATES, DEFAULT_MENU, NONA_BUSINESS_INFO, getTemplate } from "../services/agent-catalog";
 import {
   EMPTY_CARD, CUSTOMER_STATUS_MESSAGES, STATUS_LABELS, cardIsComplete, createOrder, escapeHtml,
   formatCardHtml, formatLiveCardHtml, formatHandoffHtml, formatTicketHtml, normalizePhone, orderToCard, parseMenu, priceCard,
-  runGenericTurn, runRestaurantTurn, toRaw, trimHistory, type HistoryMsg, type PricedCard,
+  nextStep, runGenericTurn, runRestaurantTurn, toRaw, trimHistory, type HistoryMsg, type PricedCard,
 } from "../services/customer-agents";
 
 const router: IRouter = Router();
@@ -55,6 +57,11 @@ async function registerWebhook(bot: CustomerBot, req?: Request): Promise<string>
   await tg(bot.botToken, "setWebhook", {
     url, secret_token: bot.webhookSecret, allowed_updates: ["message", "callback_query"], drop_pending_updates: true,
   });
+  if (bot.kind === "restaurant_orders") {
+    await tg(bot.botToken, "setChatMenuButton", {
+      menu_button: { type: "web_app", text: "🍕 תפריט", web_app: { url: `${base}/api/tg-bot/${bot.id}/app` } },
+    }).catch((err) => logger.warn({ err }, "[customer-bots] setChatMenuButton failed"));
+  }
   await tg(bot.botToken, "setMyCommands", {
     commands: [
       { command: "start", description: "התחלה" },
@@ -62,6 +69,11 @@ async function registerWebhook(bot: CustomerBot, req?: Request): Promise<string>
     ],
   }).catch(() => {});
   return url;
+}
+
+function miniAppUrl(bot: CustomerBot): string | null {
+  const base = publicBaseUrl();
+  return base ? `${base}/api/tg-bot/${bot.id}/app` : null;
 }
 
 function publicBot(b: CustomerBot) {
@@ -259,7 +271,12 @@ async function handleUpdate(bot: CustomerBot, update: TgUpdate): Promise<void> {
     const greet = bot.kind === "restaurant_orders"
       ? `היי${msg.from?.first_name ? ` ${escapeHtml(msg.from.first_name)}` : ""}! כאן ${escapeHtml(bot.businessName)} 🍕\nמה בא לך להזמין היום?${parseMenu(bot.menuJson).deliveryEnabled === false ? "\n(בבוט מזמינים לאיסוף עצמי)" : ""}`
       : `היי! כאן ${escapeHtml(bot.businessName)}. איך אפשר לעזור?`;
-    await send(bot.botToken, chatId, greet, { reply_markup: { remove_keyboard: true } });
+    const appUrl = bot.kind === "restaurant_orders" ? miniAppUrl(bot) : null;
+    await send(bot.botToken, chatId, greet + (appUrl ? "\n\nאפשר לכתוב לי כאן מה בא לך, או לפתוח את התפריט ולבחור בעצמך 👇" : ""), {
+      reply_markup: appUrl
+        ? { inline_keyboard: [[{ text: "🍕 פתיחת התפריט", web_app: { url: appUrl } }]] }
+        : { remove_keyboard: true },
+    });
     return;
   }
 
@@ -291,8 +308,7 @@ async function handleUpdate(bot: CustomerBot, update: TgUpdate): Promise<void> {
       history = [...history, { role: "user", content: userText }, { role: "assistant", content: turn.reply }];
       const nextState: SessionState = { ...state, card: turn.card, confirmNonce: null };
 
-      const needPhoneNow = !turn.card.phone && turn.card.lines.length > 0 && turn.card.missing[0] !== "פריטים"
-        && (turn.card.missing[0] === "טלפון" || (turn.card.missing.includes("טלפון") && Boolean(turn.card.customerName)));
+      const needPhoneNow = !turn.readyToConfirm && nextStep(turn.card).key === "phone";
       await send(bot.botToken, chatId, escapeHtml(turn.reply), {
         reply_markup: needPhoneNow ? PHONE_KEYBOARD : gotContact ? { remove_keyboard: true } : undefined,
       });
@@ -412,6 +428,72 @@ async function handleCallback(bot: CustomerBot, cq: NonNullable<TgUpdate["callba
   }
   await answer();
 }
+
+// ─── Customer Mini App (inside Telegram) ─────────────────────────────────────
+
+async function miniAppAuth(req: Request, res: Response): Promise<{ bot: CustomerBot; userId: string; user: { first_name?: string; last_name?: string; username?: string } } | null> {
+  const [bot] = await db.select().from(customerBotsTable).where(eq(customerBotsTable.id, Number(req.params.id)));
+  if (!bot || bot.kind !== "restaurant_orders" || !bot.active) { res.status(404).json({ error: "not_found" }); return null; }
+  const initData = req.get("x-telegram-init-data") ?? "";
+  if (!initData || !verifyTelegramInitData(initData, bot.botToken)) {
+    res.status(401).json({ error: "יש לפתוח את התפריט מתוך הבוט בטלגרם" });
+    return null;
+  }
+  try {
+    const user = JSON.parse(new URLSearchParams(initData).get("user") ?? "{}") as { id?: number; first_name?: string; last_name?: string; username?: string };
+    if (!user.id) throw new Error("no user");
+    return { bot, userId: String(user.id), user };
+  } catch {
+    res.status(401).json({ error: "unauthorized" });
+    return null;
+  }
+}
+
+router.get("/tg-bot/:id/app", (_req, res) => {
+  // Telegram Web shows Mini Apps in an iframe — allow framing for this page only.
+  res.removeHeader("X-Frame-Options");
+  res.setHeader("Content-Security-Policy", "frame-ancestors https://web.telegram.org https://*.telegram.org");
+  res.setHeader("Cache-Control", "no-cache");
+  res.type("html").send(NONA_ORDER_HTML);
+});
+
+router.get("/tg-bot/:id/app-data", async (req, res): Promise<void> => {
+  const auth = await miniAppAuth(req, res);
+  if (!auth) return;
+  const { bot, userId } = auth;
+  const session = await loadSession(bot.id, userId); // private chat id === user id
+  res.json({
+    businessName: bot.businessName,
+    menu: parseMenu(bot.menuJson),
+    card: session.state.card ? { ...toRaw(session.state.card), customerName: session.state.card.customerName, phone: session.state.card.phone } : null,
+    profile: session.state.profile ?? null,
+  });
+});
+
+router.post("/tg-bot/:id/app-order", async (req, res): Promise<void> => {
+  const auth = await miniAppAuth(req, res);
+  if (!auth) return;
+  const { bot, userId, user } = auth;
+  const menu = parseMenu(bot.menuJson);
+  const raw = (req.body?.card ?? {}) as Parameters<typeof priceCard>[1];
+  const card = priceCard(menu, { ...raw, itemsDone: true, fulfillment: menu.deliveryEnabled === false ? "pickup" : raw.fulfillment });
+  if (!cardIsComplete(card)) {
+    res.status(400).json({ error: [...card.missing, ...card.problems].join(", ") });
+    return;
+  }
+  const order = await createOrder(bot.id, card, "telegram", userId);
+  const session = await loadSession(bot.id, userId);
+  if (session.state.cardMessageId) {
+    await tg(bot.botToken, "deleteMessage", { chat_id: userId, message_id: session.state.cardMessageId }).catch(() => {});
+  }
+  await saveSession(bot.id, userId, [], { profile: { name: card.customerName, phone: card.phone } },
+    [user.first_name, user.last_name].filter(Boolean).join(" ") || null);
+  await send(bot.botToken, userId,
+    formatLiveCardHtml(card, menu).replace("🧾 <b>ההזמנה שלך</b>", `✅ <b>ההזמנה #${order.id} התקבלה!</b>`) +
+      "\n\nנעדכן אותך כאן כשהיא מוכנה לאיסוף 🍕").catch(() => {});
+  await sendKitchenTicket(bot, order);
+  res.status(201).json({ id: order.id, total: order.total });
+});
 
 // ─── Admin API ───────────────────────────────────────────────────────────────
 

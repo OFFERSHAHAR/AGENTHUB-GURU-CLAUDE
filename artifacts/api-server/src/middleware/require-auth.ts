@@ -15,6 +15,9 @@ function isPublicApiPath(method: string, path: string): boolean {
   if (method === "POST" && path === "/public/chat/start") return true;
   // Customer Telegram bots — each request is verified by its own secret-token header.
   if (method === "POST" && /^\/tg-bot\/\d+\/webhook$/.test(path)) return true;
+  // Customer Mini App: the page is public; its data/order calls verify Telegram initData themselves.
+  if (method === "GET" && /^\/tg-bot\/\d+\/(app|app-data)$/.test(path)) return true;
+  if (method === "POST" && /^\/tg-bot\/\d+\/app-order$/.test(path)) return true;
   return false;
 }
 

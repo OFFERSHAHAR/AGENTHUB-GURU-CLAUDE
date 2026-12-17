@@ -11,14 +11,7 @@ export interface LlmMessage {
 }
 
 // Each Groq model has its own rate-limit bucket; unavailable ones fail fast (404) and are skipped.
-const DEFAULT_GROQ_CHAIN = [
-  "openai/gpt-oss-120b",
-  "moonshotai/kimi-k2-instruct-0905",
-  "qwen/qwen3-32b",
-  "meta-llama/llama-4-maverick-17b-128e-instruct",
-  "openai/gpt-oss-20b",
-  "meta-llama/llama-4-scout-17b-16e-instruct",
-];
+const DEFAULT_GROQ_CHAIN = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"];
 const unavailable = new Set<string>();
 
 function groqChain(): string[] {
@@ -44,15 +37,17 @@ async function callOpenAiCompatible(
   model: string,
   messages: LlmMessage[],
   maxTokens: number,
+  temperature = 0.3,
 ): Promise<unknown> {
   const body: Record<string, unknown> = {
     model,
     messages,
-    temperature: 0.3,
+    temperature,
     max_tokens: maxTokens,
     response_format: { type: "json_object" },
   };
   if (model.startsWith("openai/gpt-oss")) body.reasoning_effort = "low";
+  if (model.startsWith("qwen/")) body.reasoning_format = "hidden";
   const res = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -82,6 +77,7 @@ async function callOpenAiCompatible(
 export async function chatJson<T = Record<string, unknown>>(
   messages: LlmMessage[],
   maxTokens = 1500,
+  temperature = 0.3,
 ): Promise<{ data: T; model: string }> {
   const errors: string[] = [];
   const groqKey = process.env.GROQ_API_KEY;
@@ -92,7 +88,7 @@ export async function chatJson<T = Record<string, unknown>>(
       for (const model of chain) {
         if (unavailable.has(model)) continue;
         try {
-          const data = (await callOpenAiCompatible("https://api.groq.com/openai/v1", groqKey, model, messages, maxTokens)) as T;
+          const data = (await callOpenAiCompatible("https://api.groq.com/openai/v1", groqKey, model, messages, maxTokens, temperature)) as T;
           return { data, model: `groq/${model}` };
         } catch (err) {
           const e = err as Error & { status?: number; retryAfter?: number };
@@ -112,7 +108,7 @@ export async function chatJson<T = Record<string, unknown>>(
   const openaiKey = process.env.OPENAI_API_KEY;
   if (openaiKey) {
     try {
-      const data = (await callOpenAiCompatible("https://api.openai.com/v1", openaiKey, "gpt-4o-mini", messages, maxTokens)) as T;
+      const data = (await callOpenAiCompatible("https://api.openai.com/v1", openaiKey, "gpt-4o-mini", messages, maxTokens, temperature)) as T;
       return { data, model: "openai/gpt-4o-mini" };
     } catch (err) {
       errors.push(String(err instanceof Error ? err.message : err));

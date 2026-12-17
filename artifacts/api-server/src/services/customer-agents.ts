@@ -46,6 +46,9 @@ export interface RawCard {
   address?: string | null;
   notes?: string | null;
   paymentMethod?: string | null;
+  /** Customer said that's everything ("זהו", "זה הכל"). */
+  itemsDone?: boolean | null;
+  pickupTime?: string | null;
 }
 
 export interface PricedLine {
@@ -69,6 +72,8 @@ export interface PricedCard {
   address: string | null;
   notes: string | null;
   paymentMethod: string | null;
+  itemsDone?: boolean;
+  pickupTime?: string | null;
   subtotal: number;
   deliveryFee: number;
   total: number;
@@ -166,12 +171,17 @@ export function priceCard(menu: Menu, raw: RawCard): PricedCard {
     lines, fulfillment,
     customerName: clean(raw.customerName), phone, address: clean(raw.address), notes: clean(raw.notes),
     paymentMethod: clean(raw.paymentMethod),
+    itemsDone: Boolean(raw.itemsDone),
+    pickupTime: clean(raw.pickupTime),
     subtotal, deliveryFee, total: subtotal + deliveryFee, missing: [], problems, pending,
   };
   if (!lines.length && !pending.length) card.missing.push("פריטים");
+  else if (!card.itemsDone) card.missing.push("סיום בחירה");
   if (!fulfillment) card.missing.push("משלוח או איסוף עצמי");
   if (!card.customerName) card.missing.push("שם");
   if (!phone) card.missing.push("טלפון");
+  if (fulfillment !== "delivery" && !card.pickupTime) card.missing.push("שעת איסוף");
+  if (!card.paymentMethod) card.missing.push("אמצעי תשלום");
   if (fulfillment === "delivery" && menu.deliveryEnabled === false) {
     card.problems.push("אין משלוחים דרך הבוט — רק איסוף עצמי");
   } else if (fulfillment === "delivery" && !card.address) card.missing.push("כתובת למשלוח");
@@ -193,6 +203,7 @@ export function toRaw(card: PricedCard): RawCard {
     ],
     fulfillment: card.fulfillment, customerName: card.customerName, phone: card.phone,
     address: card.address, notes: card.notes, paymentMethod: card.paymentMethod,
+    itemsDone: card.itemsDone ?? false, pickupTime: card.pickupTime ?? null,
   };
 }
 
@@ -230,8 +241,31 @@ function menuForPrompt(menu: Menu): string {
   return out.join("\n");
 }
 
+/** The single next thing the agent should ask — decided by the server, not the model. */
+export function nextStep(card: PricedCard): { key: string; instruction: string; fallback: string } {
+  const pendingProblem = card.problems.find((p) => p.startsWith("חסר "));
+  if (pendingProblem) return { key: "choice", instruction: `לשאול בעדינות כדי להשלים: ${pendingProblem}`, fallback: `רגע, ${pendingProblem.replace(/^חסר /, "איזה ")}? 🙂` };
+  const m = card.missing[0];
+  switch (m) {
+    case "פריטים": return { key: "items", instruction: "לברר מה בא ללקוח להזמין (אפשר להמליץ)", fallback: "מה בא לך היום? 🍕" };
+    case "סיום בחירה": return { key: "more", instruction: "לאשר בחום ובקצרה מה נוסף, ולשאול אם להוסיף עוד משהו (אם אין שתייה/דיפ — להציע פעם אחת). כשהלקוח אומר שזהו — itemsDone=true", fallback: "רשמתי! 🙌 עוד משהו, או שזהו?" };
+    case "משלוח או איסוף עצמי": return { key: "fulfillment", instruction: "לשאול משלוח או איסוף", fallback: "זה לאיסוף עצמי?" };
+    case "שם": return { key: "name", instruction: "לשאול על איזה שם לרשום את ההזמנה", fallback: "מעולה! על איזה שם לרשום את ההזמנה?" };
+    case "טלפון": return { key: "phone", instruction: "לבקש מספר טלפון לעדכונים (אפשר ללחוץ על כפתור השיתוף שמופיע)", fallback: "ומספר טלפון? אפשר פשוט ללחוץ על הכפתור למטה 📞" };
+    case "שעת איסוף": return { key: "pickup", instruction: "לשאול מתי נוח לאסוף (עכשיו כמה שיותר מהר, או שעה מסוימת בתוך שעות הפתיחה)", fallback: "מתי נוח לך לאסוף? עכשיו או לשעה מסוימת?" };
+    case "כתובת למשלוח": return { key: "address", instruction: "לבקש כתובת למשלוח", fallback: "לאיזו כתובת?" };
+    case "אמצעי תשלום": return { key: "payment", instruction: "לשאול אם משלמים במקום במזומן או באשראי", fallback: "ותשלום במקום — מזומן או אשראי?" };
+  }
+  if (card.problems.length) return { key: "problem", instruction: `להסביר בעדינות ולפתור: ${card.problems.join("; ")}`, fallback: `רגע, ${card.problems[0]}` };
+  return { key: "confirm", instruction: "הכול מוכן: לכתוב משפט קצר וחמוד שהנה הסיכום לאישור, ולהחזיר ready_to_confirm=true", fallback: "הנה הסיכום — תעיף מבט ותאשר 👇" };
+}
+
+const FAKE_SUBMIT = /(ההזמנה|הזמנתך|ההזמנה שלך)\s*(נשלחה|התקבלה|אושרה|נקלטה|בדרך|יוצאת)|שלחתי (את )?ההזמנה|העברתי (את )?ההזמנה|ההזמנה הועברה/;
+
 export function restaurantSystemPrompt(bot: Pick<CustomerBot, "businessName" | "businessInfo">, menu: Menu, card: PricedCard): string {
-  return `אתה נציג/ת ההזמנות של "${bot.businessName}" בצ'אט — חכם/ה, חביב/ה וחמוד/ה, עם חיוך בקול. מדבר/ת כמו עובד/ת אהוב/ה במסעדה שמכיר/ה כל מנה: עברית טבעית ויומיומית, קליל ומצחיק במידה, קצר (1–3 משפטים), עד 2 אימוג'ים בהודעה. לעולם לא רובוטי ולא רשמי.
+  const step = nextStep(card);
+  return `את/ה "נונה" — הנציג/ה של "${bot.businessName}" בצ'אט. חכם/ה, חביב/ה וחמוד/ה, כמו העובד/ת הכי אהוב/ה בפיצרייה: מכיר/ה כל מנה, מתלהב/ת מאוכל, מדבר/ת בגובה העיניים.
+סגנון: עברית מדוברת וחמה ("איזה טוב!", "בחירה מעולה", "סגור"), הודעות קצרות (1–2 משפטים, לכל היותר 3), עד 2 אימוג'ים. מגיבים קודם למה שהלקוח אמר (בקצרה, בהתלהבות אמיתית) ורק אז שואלים שאלה אחת. אף פעם לא רשימות, לא ניסוחים רשמיים, לא חזרה על כל ההזמנה (הכרטיס הוויזואלי כבר מציג אותה).
 כששואלים "מה מומלץ" / "מה טעים" / מתלבטים: המלץ על 2 מנות ספציפיות מהתפריט עם תיאור קצר ומגרה (מתוך התיאור בתפריט), ושאל שאלה קטנה שעוזרת לבחור (חריף? מתוק? קלאסי?). להיטים של הבית: דירטי משרום, גולדיגרית, מרגריטה NYC, רד הוט צ'ילי, אוליב ביץ'.
 אם מישהו מזמין פיצה בלי שתייה — הצע פעם אחת, בעדינות, שתייה או דיפ (הוט האני הולך מעולה עם הפיצות).
 
@@ -242,24 +276,35 @@ ${bot.businessInfo || "(לא הוגדר)"}
 ${menuForPrompt(menu)}
 
 כרטיס ההזמנה הנוכחי (מחושב בשרת — זה מקור האמת):
-${JSON.stringify({ items: toRaw(card).items, lines: card.lines.map((l) => `${l.qty}× ${l.name}${l.sizeLabel ? ` (${l.sizeLabel})` : ""}${l.extras.length ? " + " + l.extras.map((e) => e.name).join(", ") : ""} = ${l.lineTotal}`), fulfillment: card.fulfillment, customerName: card.customerName, phone: card.phone, address: card.address, notes: card.notes, paymentMethod: card.paymentMethod, subtotal: card.subtotal, deliveryFee: card.deliveryFee, total: card.total })}
+${JSON.stringify({ items: toRaw(card).items, lines: card.lines.map((l) => `${l.qty}× ${l.name}${l.sizeLabel ? ` (${l.sizeLabel})` : ""}${l.extras.length ? " + " + l.extras.map((e) => e.name).join(", ") : ""} = ${l.lineTotal}`), itemsDone: card.itemsDone ?? false, fulfillment: card.fulfillment, customerName: card.customerName, phone: card.phone, pickupTime: card.pickupTime ?? null, address: card.address, notes: card.notes, paymentMethod: card.paymentMethod, subtotal: card.subtotal, deliveryFee: card.deliveryFee, total: card.total })}
 עדיין חסר: ${card.missing.join(", ") || "כלום"}
 בעיות: ${card.problems.join("; ") || "אין"}
+
+👉 הצעד הבא (חובה — זו השאלה היחידה שמותר לשאול עכשיו, אחרי תגובה קצרה ללקוח): ${step.instruction}
+אם הלקוח שאל שאלה או ביקש שינוי — קודם עונים/מעדכנים את הכרטיס, ואז ממשיכים לצעד הבא.
 
 כללים:
 1. הוסף לכרטיס רק פריטים שקיימים בתפריט. אם ביקשו משהו שלא קיים — אמור בעדינות שאין, והצע את הקרוב ביותר.
 2. לפריט עם גדלים או "בחירות (חובה)" חובה לדעת את הבחירה; אם לא צוין — שאל (למשל איזו פסטה ואיזה רוטב). בחירות נכתבות ב-"choices" לפי id.
    בקשות "בלי X" נכתבות ב-note של הפריט (רק ממה שמופיע ב"אפשר בלי"). תוספות לחצי פיצה — לפי ה-id של החצי הנכון.
 3. אל תחשב מחירים בעצמך. אם שואלים כמה זה עולה — צטט מחיר פריט מהתפריט, או את ה-total מהכרטיס הנוכחי כפי שהוא.
-4. אסוף בהדרגה, שאלה אחת בכל פעם: מה מזמינים → משלוח או איסוף (אם אין משלוחים בבוט — אל תשאל; קבע pickup, ואם הלקוח מבקש משלוח הפנה אותו בנימוס לאפליקציות כפי שכתוב למעלה, כולל הקישור, והצע איסוף עצמי) → שם → טלפון → כתובת (רק במשלוח) → אמצעי תשלום (מזומן או אשראי במקום). אל תשאל שוב על משהו שכבר בכרטיס.
-5. לעולם אל תגיד שההזמנה נשלחה או אושרה. כשהכול מלא, כתוב שאתה מציג סיכום לאישור, והחזר ready_to_confirm=true. האישור עצמו נעשה בכפתור.
+4. סדר ההזמנה: מה מזמינים → "עוד משהו?" (itemsDone=true רק כשהלקוח אומר שזהו) → שם → טלפון → מתי לאסוף (pickupTime, למשל "כמה שיותר מהר" או "20:30") → תשלום במקום (paymentMethod: "מזומן במקום" / "אשראי במקום"). אם אין משלוחים בבוט — fulfillment תמיד "pickup"; מי שמבקש משלוח מקבל הפניה נעימה לאפליקציות (כולל הקישור) והצעה לאיסוף. לא שואלים שוב על מה שכבר בכרטיס.
+5. אסור בתכלית לכתוב שההזמנה נשלחה/התקבלה/אושרה — ההזמנה נשלחת רק כשהלקוח לוחץ על כפתור האישור. כשהכול מלא: משפט קצר שהנה הסיכום לאישור + ready_to_confirm=true.
 6. אם הלקוח רוצה לבטל/להתחיל מחדש — החזר כרטיס ריק.
 7. שאלות שאינן הזמנה — ענה רק מתוך מידע העסק; אם אין מידע — אמור שתבדוק עם הצוות.
 8. לא מבטיחים זמני הכנה או הנחות שלא מופיעים במידע העסק.
 9. משקאות עם אלכוהול — רק מגיל 18; כשמזמינים כזה, ציין בעדינות שתתבקש תעודה באיסוף.
 
+דוגמה לטון (לא להעתיק מילה במילה):
+לקוח: מה מומלץ?
+נונה: הלהיטים שלנו הם הדירטי משרום — קרם פטריות וכמהין, מטורף 🤤 — והגולדיגרית עם קרם תירס ודבש חריף. בא לך משהו עשיר או יותר קליל?
+לקוח: דירטי משרום
+נונה: בחירה של מבינים! 🍕 רשמתי. עוד משהו? אולי דיפ הוט האני לשוליים?
+לקוח: זהו
+נונה: סגור! על איזה שם לרשום?
+
 חובה: התשובה תמיד אובייקט JSON תקין בלבד (גם כשרק ממליצים או עונים על שאלה), במבנה:
-{"reply": "<ההודעה ללקוח>", "card": {"items":[{"menuId":"...","size":null,"choices":{"groupId":"optionId"},"qty":1,"extras":["id"],"note":null}],"fulfillment":"delivery|pickup|null","customerName":null,"phone":null,"address":null,"notes":null,"paymentMethod":null}, "ready_to_confirm": false}
+{"reply": "<ההודעה ללקוח>", "card": {"items":[{"menuId":"...","size":null,"choices":{"groupId":"optionId"},"qty":1,"extras":["id"],"note":null}],"itemsDone":false,"fulfillment":"pickup","customerName":null,"phone":null,"pickupTime":null,"address":null,"notes":null,"paymentMethod":null}, "ready_to_confirm": false}
 ה-card הוא הכרטיס המלא והמעודכן (לא רק השינוי).`;
 }
 
@@ -277,13 +322,27 @@ export async function runRestaurantTurn(
     ...trimHistory(history),
     { role: "user", content: userText },
   ];
-  const { data, model } = await chatJson<{ reply?: string; card?: RawCard; ready_to_confirm?: boolean }>(messages, 1200);
-  const card = data.card ? priceCard(menu, data.card) : current;
-  let reply = (data.reply ?? "").trim() || "סליחה, לא הבנתי — אפשר לנסח שוב?";
-  // Server-side guard: problems the model may not have mentioned.
-  const unseen = card.problems.filter((p) => !reply.includes(p.slice(0, 12)));
-  if (unseen.length && data.ready_to_confirm) reply += `\n\n⚠️ ${unseen.join("\n⚠️ ")}`;
-  return { reply, card, readyToConfirm: Boolean(data.ready_to_confirm) && cardIsComplete(card), model };
+  const { data, model } = await chatJson<{ reply?: string; card?: RawCard; ready_to_confirm?: boolean }>(messages, 1200, 0.65);
+  // Keep known details the model may have dropped from its card.
+  const merged: RawCard | undefined = data.card
+    ? {
+        ...data.card,
+        customerName: data.card.customerName ?? current.customerName,
+        phone: data.card.phone ?? current.phone,
+        pickupTime: data.card.pickupTime ?? current.pickupTime,
+        paymentMethod: data.card.paymentMethod ?? current.paymentMethod,
+        itemsDone: data.card.itemsDone ?? current.itemsDone,
+        fulfillment: menu.deliveryEnabled === false ? "pickup" : (data.card.fulfillment ?? current.fulfillment),
+      }
+    : undefined;
+  const card = merged ? priceCard(menu, merged) : current;
+  const step = nextStep(card);
+  const ready = cardIsComplete(card) && (Boolean(data.ready_to_confirm) || step.key === "confirm");
+  let reply = (data.reply ?? "").trim();
+  // Guards: the model may never claim the order was sent, and must not skip a required question.
+  if (!reply || FAKE_SUBMIT.test(reply)) reply = step.fallback;
+  if (!ready && step.key !== "items" && step.key !== "more" && !/\?|？/.test(reply)) reply = `${reply} ${step.fallback}`.trim();
+  return { reply, card, readyToConfirm: ready, model };
 }
 
 function categoryEmoji(menu: Menu, menuId: string): string {
@@ -321,9 +380,10 @@ export function formatLiveCardHtml(card: PricedCard, menu: Menu, opts: { confirm
     card.phone ? `📞 ${escapeHtml(card.phone)}` : null,
   ].filter(Boolean);
   if (who.length) out.push(who.join(" · "));
+  if (card.pickupTime) out.push(`🕐 איסוף: ${escapeHtml(card.pickupTime)}`);
   if (card.paymentMethod) out.push(`💳 ${escapeHtml(card.paymentMethod)}`);
   if (card.notes) out.push(`📝 ${escapeHtml(card.notes)}`);
-  const todo = card.missing.filter((m) => m !== "פריטים");
+  const todo = card.missing.filter((m) => m !== "פריטים" && m !== "סיום בחירה");
   if (!opts.confirm && todo.length) out.push(`\n⏳ <i>עוד חסר: ${todo.join(", ")}</i>`);
   return out.join("\n");
 }
@@ -361,6 +421,7 @@ export function formatTicketHtml(orderId: number, card: PricedCard, source: stri
     `🔔🔔 <b>הזמנה #${orderId}</b> 🔔🔔`,
     `${card.fulfillment === "delivery" ? "🛵 משלוח" : "🥡 איסוף עצמי"} · 🕐 ${time} · ${source === "web" ? "אתר" : "טלגרם"}`,
     `סטטוס: <b>${STATUS_LABELS[status] ?? status}</b>`,
+    ...(card.pickupTime ? [`⏰ <b>איסוף: ${escapeHtml(card.pickupTime)}</b>`] : []),
   ];
   // Group lines by kitchen station (menu category), in menu order.
   for (const cat of menu.categories) {

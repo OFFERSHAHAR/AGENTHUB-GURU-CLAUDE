@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>NoNa · הזמנה</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --yellow: #f7c600; --gold: #b8922d; --gold-dark: #8f6f1c; --cream: #f8f2e4; --paper: #fffdf7;
+    --ink: #1b1a17; --muted: #7a7265; --line: rgba(27,26,23,.1); --green: #1f8a4c; --red: #c0392b;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--cream); color: var(--ink); font-family: "Heebo", system-ui, sans-serif; }
+  body { padding-bottom: calc(96px + var(--safe-b)); }
+  button { font-family: inherit; }
+  .hidden { display: none !important; }
+
+  /* Header */
+  .hero { background: var(--ink); color: var(--paper); padding: 18px 16px 22px; position: relative; overflow: hidden; }
+  .hero::after { content: ""; position: absolute; inset: auto -40px -60px auto; width: 180px; height: 180px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(247,198,0,.35), transparent 70%); }
+  .brand { display: flex; align-items: center; gap: 14px; position: relative; z-index: 1; }
+  .logo { width: 62px; height: 62px; background: var(--yellow); color: var(--ink); display: grid; place-items: center;
+    font-weight: 900; font-size: 22px; line-height: .86; letter-spacing: -1px; text-align: left; direction: ltr; padding: 6px; border-radius: 4px; }
+  .logo span { display: block; }
+  .brand h1 { margin: 0; font-size: 22px; font-weight: 900; letter-spacing: .3px; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: rgba(255,253,247,.65); letter-spacing: 2px; text-transform: uppercase; direction: ltr; text-align: right; }
+  .badges { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; position: relative; z-index: 1; }
+  .badge { font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 999px; background: rgba(255,253,247,.1); border: 1px solid rgba(255,253,247,.18); }
+  .badge.y { background: var(--yellow); color: var(--ink); border-color: var(--yellow); }
+
+  /* Category nav */
+  .cats { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; overflow-x: auto; padding: 12px 14px; background: var(--cream);
+    border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  .cats::-webkit-scrollbar { display: none; }
+  .cat { flex: none; padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--ink); background: transparent; font-weight: 700; font-size: 14px; color: var(--ink); }
+  .cat.on { background: var(--ink); color: var(--yellow); }
+
+  /* Menu */
+  section.menu-sec { padding: 6px 14px 4px; }
+  section.menu-sec h2 { font-size: 20px; font-weight: 900; margin: 18px 2px 10px; display: flex; align-items: center; gap: 8px; }
+  section.menu-sec h2::after { content: ""; flex: 1; height: 2px; background: var(--ink); opacity: .9; }
+  .item { display: flex; gap: 12px; align-items: stretch; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 14px;
+    margin-bottom: 10px; box-shadow: 0 2px 0 rgba(27,26,23,.05); }
+  .item .txt { flex: 1; min-width: 0; }
+  .item h3 { margin: 0 0 4px; font-size: 16px; font-weight: 800; }
+  .item p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+  .item .price { margin-top: 8px; font-weight: 800; font-size: 15px; }
+  .item .side { display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 8px; }
+  .emoji { width: 54px; height: 54px; border-radius: 14px; background: var(--cream); display: grid; place-items: center; font-size: 28px; }
+  .add { width: 38px; height: 38px; border-radius: 12px; border: none; background: var(--yellow); color: var(--ink); font-size: 24px; font-weight: 900; line-height: 1; }
+  .qty-pill { min-width: 38px; height: 38px; border-radius: 12px; background: var(--ink); color: var(--yellow); display: grid; place-items: center; font-weight: 900; }
+
+  /* Sheet */
+  .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 20; }
+  .sheet { position: fixed; inset: auto 0 0 0; z-index: 21; max-height: 86vh; overflow-y: auto; background: var(--paper);
+    border-radius: 22px 22px 0 0; padding: 18px 16px calc(110px + var(--safe-b)); animation: up .22s ease-out; }
+  @keyframes up { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+  .sheet .grab { width: 44px; height: 5px; border-radius: 5px; background: var(--line); margin: -6px auto 12px; }
+  .sheet h3 { margin: 0; font-size: 22px; font-weight: 900; }
+  .sheet .desc { color: var(--muted); margin: 6px 0 4px; font-size: 14px; line-height: 1.5; }
+  .grp { margin-top: 18px; }
+  .grp-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .grp-h b { font-size: 15px; }
+  .grp-h small { color: var(--muted); font-size: 12px; }
+  .req { color: var(--red); font-weight: 700; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border: 1.5px solid var(--line); background: #fff; border-radius: 12px; padding: 9px 12px; font-size: 14px; font-weight: 600; color: var(--ink); }
+  .chip small { color: var(--muted); font-weight: 500; margin-inline-start: 4px; }
+  .chip.on { border-color: var(--ink); background: var(--ink); color: var(--yellow); }
+  .chip.on small { color: rgba(247,198,0,.75); }
+  .tabs3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; background: var(--cream); padding: 4px; border-radius: 12px; margin-bottom: 10px; }
+  .tabs3 button { border: none; background: transparent; padding: 8px; border-radius: 9px; font-weight: 700; font-size: 13px; color: var(--muted); }
+  .tabs3 button.on { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .pizza-viz { display: flex; justify-content: center; margin: 6px 0 2px; }
+  .stepper { display: flex; align-items: center; gap: 14px; justify-content: center; margin-top: 20px; }
+  .stepper button { width: 44px; height: 44px; border-radius: 14px; border: 1.5px solid var(--ink); background: #fff; font-size: 22px; font-weight: 900; }
+  .stepper span { font-size: 22px; font-weight: 900; min-width: 30px; text-align: center; }
+
+  /* Cart */
+  .page { padding: 16px 14px; }
+  .page h2 { font-size: 24px; font-weight: 900; margin: 4px 2px 14px; }
+  .receipt { background: var(--paper); border-radius: 18px; padding: 16px; border: 1px solid var(--line); position: relative; }
+  .receipt::before, .receipt::after { content: ""; position: absolute; left: 0; right: 0; height: 10px;
+    background: radial-gradient(circle at 8px 0, transparent 7px, var(--paper) 7.5px) repeat-x; background-size: 16px 10px; }
+  .receipt::before { top: -9px; transform: rotate(180deg); }
+  .receipt::after { bottom: -9px; }
+  .line { display: flex; gap: 10px; padding: 12px 0; border-bottom: 1px dashed var(--line); }
+  .line:last-of-type { border-bottom: none; }
+  .line .t { flex: 1; min-width: 0; }
+  .line b { font-size: 15px; }
+  .line .sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; line-height: 1.5; }
+  .line .r { text-align: left; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .mini { display: flex; align-items: center; gap: 8px; }
+  .mini button { width: 28px; height: 28px; border-radius: 9px; border: 1.5px solid var(--ink); background: #fff; font-weight: 900; }
+  .total { display: flex; justify-content: space-between; font-size: 20px; font-weight: 900; padding-top: 14px; margin-top: 6px; border-top: 2px solid var(--ink); }
+  .form { margin-top: 22px; display: grid; gap: 12px; }
+  .field label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+  .field input, .field textarea { width: 100%; border: 1.5px solid var(--line); background: #fff; border-radius: 12px; padding: 12px; font-size: 16px; font-family: inherit; }
+  .field input:focus, .field textarea:focus { outline: none; border-color: var(--gold); }
+  .pickup-note { margin-top: 14px; font-size: 13px; color: var(--muted); background: var(--paper); border-radius: 12px; padding: 12px; border: 1px dashed var(--gold); line-height: 1.5; }
+  .err { color: var(--red); font-weight: 700; font-size: 14px; margin-top: 10px; }
+
+  .done { text-align: center; padding: 60px 24px; }
+  .done .big { font-size: 64px; }
+  .done h2 { font-size: 28px; margin: 10px 0 6px; }
+  .done p { color: var(--muted); line-height: 1.6; }
+
+  /* Fallback bottom bar (outside Telegram) */
+  .bar { position: fixed; inset: auto 12px calc(12px + var(--safe-b)) 12px; z-index: 10; }
+  .bar button { width: 100%; padding: 16px; border-radius: 16px; border: none; background: var(--ink); color: var(--yellow); font-size: 17px; font-weight: 900; }
+  .sheet-bar { position: fixed; inset: auto 0 0 0; z-index: 22; padding: 12px 16px calc(12px + var(--safe-b)); background: linear-gradient(transparent, var(--paper) 30%); }
+  .sheet-bar button { width: 100%; padding: 16px; border-radius: 16px; border: none; background: var(--yellow); color: var(--ink); font-size: 17px; font-weight: 900; }
+  .sheet-bar button:disabled { opacity: .45; }
+  .toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--yellow); padding: 10px 16px; border-radius: 999px; font-weight: 800; z-index: 40; font-size: 14px; }
+  .loading { padding: 80px 20px; text-align: center; color: var(--muted); font-weight: 700; }
+</style>
+</head>
+<body>
+  <div id="app"><div class="loading">🍕 טוען את התפריט…</div></div>
+
+<script>
+(function () {
+  const tg = window.Telegram && window.Telegram.WebApp;
+  const initData = tg && tg.initData ? tg.initData : "";
+  const inTelegram = Boolean(initData);
+  const base = location.pathname.replace(/\/app\/?$/, "");
+  const app = document.getElementById("app");
+
+  let menu = null, businessName = "NoNa";
+  let cart = [];            // { key, menuId, qty, extras:[], choices:{}, removals:[] }
+  let customer = { name: "", phone: "", notes: "", paymentMethod: "אשראי במקום", pickupTime: "כמה שיותר מהר" };
+  let view = "menu";        // menu | cart | done
+  let sheet = null;         // { item, draft, side }
+  let doneOrder = null;
+  let submitting = false;
+
+  if (tg) {
+    tg.ready(); tg.expand();
+    try { tg.setHeaderColor("#1b1a17"); tg.setBackgroundColor("#f8f2e4"); } catch (e) {}
+  }
+  const haptic = (t) => { try { tg && tg.HapticFeedback.impactOccurred(t || "light"); } catch (e) {} };
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const cur = () => (menu && menu.currency) || "₪";
+  const allItems = () => menu.categories.flatMap((c) => c.items);
+  const itemById = (id) => allItems().find((i) => i.id === id);
+  const catEmoji = (name) => /פיצ/.test(name) ? "🍕" : /פסט/.test(name) ? "🍝" : /סלט/.test(name) ? "🥗" : /דיפ/.test(name) ? "🫙" : /בירה|מרגריטה/.test(name) ? "🍺" : /שתי/.test(name) ? "🥤" : "🍽️";
+  const emojiFor = (id) => { const c = menu.categories.find((c) => c.items.some((i) => i.id === id)); return c ? catEmoji(c.name) : "🍽️"; };
+
+  function toast(msg) {
+    const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t);
+    setTimeout(() => t.remove(), 1600);
+  }
+
+  // ── Pricing (mirrors the server; the server re-prices on submit) ──
+  function extraPrice(ex) { return typeof ex.price === "number" ? ex.price : 0; }
+  function linePrice(l) {
+    const it = itemById(l.menuId); if (!it) return 0;
+    let p = it.price || 0;
+    (it.choices || []).forEach((g) => { const o = g.options.find((o) => o.id === (l.choices || {})[g.id]); if (o) p += o.price; });
+    (l.extras || []).forEach((id) => { const ex = (it.extras || []).find((e) => e.id === id); if (ex) p += extraPrice(ex); });
+    return p * l.qty;
+  }
+  const total = () => cart.reduce((a, l) => a + linePrice(l), 0);
+  const count = () => cart.reduce((a, l) => a + l.qty, 0);
+  function lineDetails(l) {
+    const it = itemById(l.menuId); if (!it) return [];
+    const out = [];
+    (it.choices || []).forEach((g) => { const o = g.options.find((o) => o.id === (l.choices || {})[g.id]); if (o) out.push(o.name); });
+    (l.extras || []).forEach((id) => { const ex = (it.extras || []).find((e) => e.id === id); if (ex) out.push("➕ " + ex.name); });
+    (l.removals || []).forEach((r) => out.push("🚫 בלי " + r));
+    return out;
+  }
+  const qtyOf = (id) => cart.filter((l) => l.menuId === id).reduce((a, l) => a + l.qty, 0);
+  const needsSheet = (it) => (it.extras && it.extras.length) || (it.choices && it.choices.length) || (it.removable && it.removable.length);
+
+  // ── API ──
+  async function api(path, opts) {
+    const res = await fetch(base + path, Object.assign({ headers: { "Content-Type": "application/json", "x-telegram-init-data": initData } }, opts || {}));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    return data;
+  }
+
+  async function load() {
+    try {
+      const d = await api("/app-data");
+      menu = d.menu; businessName = d.businessName || businessName;
+      if (d.card && Array.isArray(d.card.items)) {
+        cart = d.card.items.filter((i) => itemById(i.menuId)).map((i, n) => ({
+          key: "s" + n, menuId: i.menuId, qty: i.qty || 1, extras: i.extras || [], choices: i.choices || {}, removals: [], note: i.note || null,
+        }));
+      }
+      const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+      customer.name = (d.profile && d.profile.name) || (d.card && d.card.customerName) || (u ? [u.first_name, u.last_name].filter(Boolean).join(" ") : "");
+      customer.phone = (d.profile && d.profile.phone) || (d.card && d.card.phone) || "";
+      render();
+    } catch (e) {
+      app.innerHTML = '<div class="loading">😕 לא הצלחנו לטעון את התפריט<br><small>' + esc(e.message) + "</small></div>";
+    }
+  }
+
+  // ── Render ──
+  function render() {
+    if (view === "done") return renderDone();
+    if (view === "cart") renderCart(); else renderMenu();
+    renderSheet();
+    syncButtons();
+  }
+
+  function header() {
+    return '<div class="hero"><div class="brand"><div class="logo"><div><span>No</span><span>Na</span></div></div>' +
+      "<div><h1>" + esc(businessName) + '</h1><p>New York Style Pizza · Eilat</p></div></div>' +
+      '<div class="badges"><span class="badge y">🥡 הזמנה לאיסוף עצמי</span><span class="badge">כשר למהדרין</span><span class="badge">מתחם שבעת הכוכבים</span></div></div>';
+  }
+
+  function renderMenu() {
+    let h = header() + '<nav class="cats">' + menu.categories.filter((c) => c.items.some((i) => i.available !== false && i.id !== "cutlery"))
+      .map((c, i) => '<button class="cat' + (i === 0 ? " on" : "") + '" data-cat="' + i + '">' + catEmoji(c.name) + " " + esc(c.name.replace(/\s*\(.*\)/, "")) + "</button>").join("") + "</nav>";
+    menu.categories.forEach((c, ci) => {
+      const items = c.items.filter((i) => i.available !== false && i.id !== "cutlery");
+      if (!items.length) return;
+      h += '<section class="menu-sec" id="cat-' + ci + '"><h2>' + esc(c.name) + "</h2>";
+      items.forEach((it) => {
+        const q = qtyOf(it.id);
+        h += '<div class="item" data-open="' + it.id + '"><div class="txt"><h3>' + esc(it.name) + "</h3>" +
+          (it.description ? "<p>" + esc(it.description) + "</p>" : "") +
+          '<div class="price">' + (it.price || 0) + cur() + (it.choices ? " ומעלה" : "") + "</div></div>" +
+          '<div class="side"><div class="emoji">' + catEmoji(c.name) + "</div>" +
+          (q ? '<div class="qty-pill">' + q + "</div>" : '<button class="add" data-add="' + it.id + '" aria-label="הוספה">+</button>') + "</div></div>";
+      });
+      h += "</section>";
+    });
+    if (!inTelegram) h += '<div class="pickup-note" style="margin:16px 14px">💡 כדי לשלוח הזמנה פותחים את התפריט מתוך הבוט בטלגרם.</div>';
+    h += '<div class="bar' + (tg && inTelegram ? " hidden" : "") + '"><button id="fallback-main"></button></div>';
+    app.innerHTML = h;
+
+    app.querySelectorAll(".cat").forEach((b) => b.addEventListener("click", () => {
+      app.querySelectorAll(".cat").forEach((x) => x.classList.remove("on")); b.classList.add("on");
+      const el = document.getElementById("cat-" + b.dataset.cat); if (el) window.scrollTo({ top: el.offsetTop - 60, behavior: "smooth" });
+    }));
+    app.querySelectorAll("[data-open]").forEach((el) => el.addEventListener("click", (ev) => {
+      const it = itemById(el.dataset.open);
+      if (!needsSheet(it) && ev.target.closest("[data-add]")) { quickAdd(it); return; }
+      openSheet(it);
+    }));
+  }
+
+  function quickAdd(it) {
+    const ex = cart.find((l) => l.menuId === it.id && !(l.extras || []).length && !Object.keys(l.choices || {}).length && !(l.removals || []).length);
+    if (ex) ex.qty += 1; else cart.push({ key: "k" + Date.now(), menuId: it.id, qty: 1, extras: [], choices: {}, removals: [] });
+    haptic("light"); toast("נוסף: " + it.name); render();
+  }
+
+  function openSheet(it, existing) {
+    sheet = { item: it, side: "all", editKey: existing ? existing.key : null,
+      draft: existing ? JSON.parse(JSON.stringify(existing)) : { menuId: it.id, qty: 1, extras: [], choices: {}, removals: [] } };
+    haptic("light"); render();
+  }
+
+  function pizzaSvg(extras) {
+    const has = (s) => extras.some((e) => e.endsWith("_" + s));
+    const fill = (s) => has("all") || has(s) ? "#f7c600" : "#f1d9a6";
+    return '<svg width="120" height="120" viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" fill="#d9a35c"/>' +
+      '<path d="M60 10 A50 50 0 0 1 60 110 Z" fill="' + fill("left") + '"/>' +
+      '<path d="M60 10 A50 50 0 0 0 60 110 Z" fill="' + fill("right") + '"/>' +
+      '<line x1="60" y1="8" x2="60" y2="112" stroke="#1b1a17" stroke-width="2" stroke-dasharray="4 4"/>' +
+      '<text x="30" y="64" font-size="11" font-weight="800" text-anchor="middle" fill="#1b1a17">ימין</text>' +
+      '<text x="90" y="64" font-size="11" font-weight="800" text-anchor="middle" fill="#1b1a17">שמאל</text></svg>';
+  }
+
+  function renderSheet() {
+    document.querySelectorAll(".backdrop,.sheet,.sheet-bar").forEach((e) => e.remove());
+    if (!sheet) return;
+    const it = sheet.item, d = sheet.draft;
+    let h = '<div class="grab"></div><h3>' + esc(it.name) + "</h3>" + (it.description ? '<div class="desc">' + esc(it.description) + "</div>" : "");
+
+    (it.choices || []).forEach((g) => {
+      h += '<div class="grp"><div class="grp-h"><b>' + esc(g.name) + "</b>" + (g.required ? '<small class="req">חובה</small>' : "") + '</div><div class="chips">' +
+        g.options.map((o) => '<button class="chip' + (d.choices[g.id] === o.id ? " on" : "") + '" data-choice="' + g.id + ":" + o.id + '">' + esc(o.name) + (o.price ? "<small>+" + o.price + cur() + "</small>" : "") + "</button>").join("") + "</div></div>";
+    });
+
+    if (it.extras && it.extras.length) {
+      const halves = it.extras.some((e) => /_(all|right|left)$/.test(e.id));
+      if (halves) {
+        const side = sheet.side;
+        const list = it.extras.filter((e) => e.id.endsWith("_" + side));
+        h += '<div class="grp"><div class="grp-h"><b>תוספות</b><small>על כל הפיצה או על חצי</small></div>' +
+          '<div class="pizza-viz">' + pizzaSvg(d.extras) + "</div>" +
+          '<div class="tabs3">' + [["all", "כל הפיצה"], ["right", "חצי ימין"], ["left", "חצי שמאל"]].map((s) => '<button data-side="' + s[0] + '" class="' + (side === s[0] ? "on" : "") + '">' + s[1] + "</button>").join("") + "</div>" +
+          '<div class="chips">' + list.map((e) => '<button class="chip' + (d.extras.includes(e.id) ? " on" : "") + '" data-extra="' + e.id + '">' + esc(e.name.replace(/\s*\(.*\)$/, "")) + "<small>+" + extraPrice(e) + cur() + "</small></button>").join("") + "</div></div>";
+      } else {
+        h += '<div class="grp"><div class="grp-h"><b>תוספות</b></div><div class="chips">' + it.extras.map((e) => '<button class="chip' + (d.extras.includes(e.id) ? " on" : "") + '" data-extra="' + e.id + '">' + esc(e.name) + "<small>+" + extraPrice(e) + cur() + "</small></button>").join("") + "</div></div>";
+      }
+    }
+
+    if (it.removable && it.removable.length) {
+      h += '<div class="grp"><div class="grp-h"><b>להוריד משהו?</b></div><div class="chips">' +
+        it.removable.map((r) => '<button class="chip' + (d.removals.includes(r) ? " on" : "") + '" data-remove="' + esc(r) + '">בלי ' + esc(r) + "</button>").join("") + "</div></div>";
+    }
+    h += '<div class="stepper"><button data-q="-1">−</button><span>' + d.qty + '</span><button data-q="1">+</button></div>';
+
+    const bd = document.createElement("div"); bd.className = "backdrop"; bd.onclick = closeSheet; document.body.appendChild(bd);
+    const sh = document.createElement("div"); sh.className = "sheet"; sh.innerHTML = h; document.body.appendChild(sh);
+    const missing = (it.choices || []).filter((g) => g.required && !d.choices[g.id]);
+    const bar = document.createElement("div"); bar.className = "sheet-bar";
+    bar.innerHTML = '<button ' + (missing.length ? "disabled" : "") + ">" + (missing.length ? "בחרו " + esc(missing[0].name) : (sheet.editKey ? "עדכון" : "הוספה להזמנה") + " · " + linePrice(d) + cur()) + "</button>";
+    bar.querySelector("button").onclick = commitSheet;
+    document.body.appendChild(bar);
+
+    sh.querySelectorAll("[data-choice]").forEach((b) => b.onclick = () => { const [g, o] = b.dataset.choice.split(":"); d.choices[g] = o; haptic(); renderSheet(); });
+    sh.querySelectorAll("[data-side]").forEach((b) => b.onclick = () => { sheet.side = b.dataset.side; renderSheet(); });
+    sh.querySelectorAll("[data-extra]").forEach((b) => b.onclick = () => {
+      const id = b.dataset.extra; d.extras = d.extras.includes(id) ? d.extras.filter((x) => x !== id) : d.extras.concat(id); haptic(); renderSheet();
+    });
+    sh.querySelectorAll("[data-remove]").forEach((b) => b.onclick = () => {
+      const r = b.dataset.remove; d.removals = d.removals.includes(r) ? d.removals.filter((x) => x !== r) : d.removals.concat(r); haptic(); renderSheet();
+    });
+    sh.querySelectorAll("[data-q]").forEach((b) => b.onclick = () => { d.qty = Math.max(1, Math.min(20, d.qty + Number(b.dataset.q))); renderSheet(); });
+    if (tg && tg.MainButton) tg.MainButton.hide();
+  }
+
+  function closeSheet() { sheet = null; render(); }
+  function commitSheet() {
+    const d = sheet.draft;
+    if (sheet.editKey) cart = cart.map((l) => l.key === sheet.editKey ? Object.assign({}, d, { key: l.key }) : l);
+    else cart.push(Object.assign({}, d, { key: "k" + Date.now() }));
+    haptic("medium"); toast(sheet.editKey ? "עודכן" : "נוסף להזמנה 🍕"); sheet = null; render();
+  }
+
+  function renderCart() {
+    let h = '<div class="page"><h2>🧾 ההזמנה שלך</h2>';
+    if (!cart.length) {
+      h += '<div class="receipt" style="text-align:center;color:var(--muted)">עוד לא בחרת כלום 🙂</div>';
+    } else {
+      h += '<div class="receipt">' + cart.map((l) => {
+        const it = itemById(l.menuId);
+        return '<div class="line"><div style="font-size:24px">' + emojiFor(l.menuId) + '</div><div class="t"><b>' + esc(it.name) + "</b>" +
+          (lineDetails(l).length ? '<div class="sub">' + lineDetails(l).map(esc).join(" · ") + "</div>" : "") +
+          (needsSheet(it) ? '<div class="sub"><a href="#" data-edit="' + l.key + '" style="color:var(--gold-dark);font-weight:700">עריכה</a></div>' : "") +
+          '</div><div class="r"><b>' + linePrice(l) + cur() + '</b><div class="mini"><button data-dec="' + l.key + '">−</button><b>' + l.qty + '</b><button data-inc="' + l.key + '">+</button></div></div></div>';
+      }).join("") + '<div class="total"><span>סה״כ</span><span>' + total() + cur() + "</span></div></div>";
+    }
+    h += '<div class="form">' +
+      '<div class="field"><label>שם</label><input id="f-name" autocomplete="name" value="' + esc(customer.name) + '" placeholder="איך לקרוא להזמנה?" /></div>' +
+      '<div class="field"><label>טלפון</label><input id="f-phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" value="' + esc(customer.phone) + '" placeholder="050-0000000" /></div>' +
+      '<div class="field"><label>מתי לאסוף?</label><div class="chips">' + ["כמה שיותר מהר", "בעוד 30 דק׳", "בעוד שעה"].map((p) => '<button class="chip' + (customer.pickupTime === p ? " on" : "") + '" data-time="' + p + '">' + p + "</button>").join("") + "</div></div>" +
+      '<div class="field"><label>תשלום (במקום, באיסוף)</label><div class="chips">' + ["אשראי במקום", "מזומן במקום"].map((p) => '<button class="chip' + (customer.paymentMethod === p ? " on" : "") + '" data-pay="' + p + '">' + p + "</button>").join("") + "</div></div>" +
+      '<div class="field"><label>הערה להזמנה (לא חובה)</label><textarea id="f-notes" rows="2" placeholder="למשל: לחתוך ל-8">' + esc(customer.notes) + "</textarea></div>" +
+      "</div>" +
+      '<div class="pickup-note">🥡 ההזמנה לאיסוף עצמי ממתחם שבעת הכוכבים. משלוחים — דרך וולט או בא לי בקליק.</div>' +
+      '<div id="err" class="err"></div></div>' +
+      '<div class="bar' + (tg && inTelegram ? " hidden" : "") + '"><button id="fallback-main"></button></div>';
+    app.innerHTML = h;
+    const bind = (id, k) => { const el = document.getElementById(id); el.oninput = () => { customer[k] = el.value; syncButtons(); }; };
+    bind("f-name", "name"); bind("f-phone", "phone"); bind("f-notes", "notes");
+    app.querySelectorAll("[data-time]").forEach((b) => b.onclick = () => { customer.pickupTime = b.dataset.time; haptic(); render(); });
+    app.querySelectorAll("[data-pay]").forEach((b) => b.onclick = () => { customer.paymentMethod = b.dataset.pay; haptic(); render(); });
+    app.querySelectorAll("[data-inc]").forEach((b) => b.onclick = () => { cart.find((l) => l.key === b.dataset.inc).qty++; haptic(); render(); });
+    app.querySelectorAll("[data-dec]").forEach((b) => b.onclick = () => {
+      const l = cart.find((x) => x.key === b.dataset.dec); l.qty--; if (l.qty <= 0) cart = cart.filter((x) => x !== l); haptic(); render();
+    });
+    app.querySelectorAll("[data-edit]").forEach((a) => a.onclick = (e) => { e.preventDefault(); const l = cart.find((x) => x.key === a.dataset.edit); openSheet(itemById(l.menuId), l); });
+    window.scrollTo(0, 0);
+  }
+
+  function renderDone() {
+    app.innerHTML = '<div class="done"><div class="big">🍕</div><h2>ההזמנה #' + doneOrder.id + ' התקבלה!</h2>' +
+      "<p>סה״כ " + doneOrder.total + cur() + " · איסוף עצמי<br>שלחנו לך אישור בצ'אט, ונעדכן שם כשההזמנה מוכנה.</p>" +
+      '<div class="bar"><button id="close-btn">סגירה</button></div></div>';
+    document.getElementById("close-btn").onclick = () => tg ? tg.close() : location.reload();
+    if (tg) { tg.MainButton.hide(); tg.BackButton.hide(); }
+  }
+
+  // ── Main / back buttons ──
+  const phoneOk = (p) => /^0\d{8,9}$/.test(String(p).replace(/[^\d]/g, "").replace(/^972/, "0"));
+  function mainLabel() {
+    if (view === "menu") return count() ? "🧾 להזמנה · " + count() + " פריטים · " + total() + cur() : "";
+    if (view === "cart") return cart.length ? "✅ שליחת הזמנה · " + total() + cur() : "";
+    return "";
+  }
+  function onMain() {
+    if (view === "menu") { view = "cart"; haptic(); render(); return; }
+    if (view === "cart") submit();
+  }
+  function syncButtons() {
+    const label = mainLabel();
+    const fb = document.getElementById("fallback-main");
+    if (fb) { fb.textContent = label; fb.parentElement.classList.toggle("hidden", !label || (tg && inTelegram)); fb.onclick = onMain; }
+    if (!tg || !inTelegram || sheet) return;
+    if (label) { tg.MainButton.setParams({ text: label, color: "#1b1a17", text_color: "#f7c600", is_visible: true }); }
+    else tg.MainButton.hide();
+    if (view === "cart") tg.BackButton.show(); else tg.BackButton.hide();
+  }
+  if (tg) {
+    tg.MainButton.onClick(() => onMain());
+    tg.BackButton.onClick(() => { if (sheet) { closeSheet(); return; } view = "menu"; render(); });
+  }
+
+  async function submit() {
+    if (submitting) return;
+    const err = document.getElementById("err");
+    if (!inTelegram) { err.textContent = "כדי לשלוח הזמנה פותחים את התפריט מתוך הבוט בטלגרם."; return; }
+    if (!customer.name.trim()) { err.textContent = "חסר שם 🙂"; return; }
+    if (!phoneOk(customer.phone)) { err.textContent = "צריך מספר טלפון תקין (למשל 0501234567)"; return; }
+    submitting = true; err.textContent = "";
+    try { tg.MainButton.showProgress(); } catch (e) {}
+    try {
+      const card = {
+        items: cart.map((l) => ({ menuId: l.menuId, qty: l.qty, extras: l.extras, choices: l.choices,
+          note: [l.note, (l.removals || []).map((r) => "בלי " + r).join(", ")].filter(Boolean).join(" · ") || null })),
+        fulfillment: "pickup", customerName: customer.name.trim(), phone: customer.phone, notes: customer.notes.trim() || null,
+        paymentMethod: customer.paymentMethod, pickupTime: customer.pickupTime, itemsDone: true,
+      };
+      const r = await api("/app-order", { method: "POST", body: JSON.stringify({ card }) });
+      doneOrder = r; view = "done"; cart = [];
+      try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {}
+      render();
+    } catch (e) {
+      err.textContent = "😕 " + e.message;
+      try { tg.HapticFeedback.notificationOccurred("error"); } catch (x) {}
+    } finally {
+      submitting = false;
+      try { tg.MainButton.hideProgress(); } catch (e) {}
+    }
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>
