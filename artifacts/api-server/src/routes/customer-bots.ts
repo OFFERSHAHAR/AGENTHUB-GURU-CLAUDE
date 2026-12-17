@@ -127,7 +127,7 @@ async function sendKitchenTicket(bot: CustomerBot, order: typeof restaurantOrder
     return;
   }
   try {
-    const msg = await send(bot.botToken, bot.ownerChatId, formatTicketHtml(order.id, orderToCard(order), order.source, order.status), {
+    const msg = await send(bot.botToken, bot.ownerChatId, formatTicketHtml(order.id, orderToCard(order), order.source, order.status, parseMenu(bot.menuJson)), {
       reply_markup: ticketKeyboard(order.id, order.fulfillment),
     });
     await db.update(restaurantOrdersTable).set({ kitchenMessageId: String(msg.message_id) }).where(eq(restaurantOrdersTable.id, order.id));
@@ -149,7 +149,7 @@ async function applyOrderStatus(orderId: number, status: string): Promise<typeof
     const final = status === "done" || status === "cancelled";
     await tg(bot.botToken, "editMessageText", {
       chat_id: bot.ownerChatId, message_id: Number(order.kitchenMessageId),
-      text: formatTicketHtml(order.id, orderToCard(order), order.source, status), parse_mode: "HTML",
+      text: formatTicketHtml(order.id, orderToCard(order), order.source, status, parseMenu(bot.menuJson)), parse_mode: "HTML",
       reply_markup: final ? { inline_keyboard: [] } : ticketKeyboard(order.id, order.fulfillment),
     }).catch(() => {});
   }

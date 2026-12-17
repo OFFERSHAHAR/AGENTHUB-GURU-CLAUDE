@@ -355,10 +355,32 @@ export const CUSTOMER_STATUS_MESSAGES: Record<string, (id: number, pickup: boole
   cancelled: (id) => `ההזמנה #${id} בוטלה. לשאלות אפשר לכתוב כאן.`,
 };
 
-export function formatTicketHtml(orderId: number, card: PricedCard, source: string, status = "new"): string {
+export function formatTicketHtml(orderId: number, card: PricedCard, source: string, status = "new", menu: Menu = DEFAULT_MENU): string {
   const time = new Date().toLocaleTimeString("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" });
-  const head = `🔔 <b>הזמנה #${orderId}</b> · ${card.fulfillment === "delivery" ? "🛵 משלוח" : "🥡 איסוף"} · ${time}\nמקור: ${source === "web" ? "אתר" : "טלגרם"} · סטטוס: ${STATUS_LABELS[status] ?? status}`;
-  return formatCardHtml(card, "₪", head);
+  const out: string[] = [
+    `🔔🔔 <b>הזמנה #${orderId}</b> 🔔🔔`,
+    `${card.fulfillment === "delivery" ? "🛵 משלוח" : "🥡 איסוף עצמי"} · 🕐 ${time} · ${source === "web" ? "אתר" : "טלגרם"}`,
+    `סטטוס: <b>${STATUS_LABELS[status] ?? status}</b>`,
+  ];
+  // Group lines by kitchen station (menu category), in menu order.
+  for (const cat of menu.categories) {
+    const lines = card.lines.filter((l) => cat.items.some((i) => i.id === l.menuId));
+    if (!lines.length) continue;
+    out.push("", `${categoryEmoji(menu, lines[0].menuId)} <b>${escapeHtml(cat.name)}</b>`);
+    for (const l of lines) {
+      out.push(`<b>${l.qty}× ${escapeHtml(l.name)}</b>${l.sizeLabel ? ` — ${escapeHtml(l.sizeLabel)}` : ""}`);
+      for (const e of l.extras) out.push(`   ➕ ${escapeHtml(e.name)}`);
+      if (l.note) out.push(`   ⚠️ <b>${escapeHtml(l.note)}</b>`);
+    }
+  }
+  const orphan = card.lines.filter((l) => !menu.categories.some((c) => c.items.some((i) => i.id === l.menuId)));
+  for (const l of orphan) out.push(`<b>${l.qty}× ${escapeHtml(l.name)}</b>`);
+  if (card.notes) out.push("", `📝 <b>הערה להזמנה:</b> ${escapeHtml(card.notes)}`);
+  out.push("", "━━━━━━━━━━━━━━");
+  out.push(`👤 ${escapeHtml(card.customerName ?? "")} · 📞 ${escapeHtml(card.phone ?? "")}`);
+  if (card.fulfillment === "delivery" && card.address) out.push(`📍 ${escapeHtml(card.address)}`);
+  out.push(`💰 <b>${card.total}₪</b>${card.paymentMethod ? ` · 💳 ${escapeHtml(card.paymentMethod)}` : " · תשלום במקום"}`);
+  return out.join("\n");
 }
 
 export async function createOrder(botId: number, card: PricedCard, source: "telegram" | "web", customerChatId: string | null) {
