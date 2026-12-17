@@ -284,7 +284,8 @@ ${JSON.stringify({ items: toRaw(card).items, lines: card.lines.map((l) => `${l.q
 אם הלקוח שאל שאלה או ביקש שינוי — קודם עונים/מעדכנים את הכרטיס, ואז ממשיכים לצעד הבא.
 
 כללים:
-1. הוסף לכרטיס רק פריטים שקיימים בתפריט. אם ביקשו משהו שלא קיים — אמור בעדינות שאין, והצע את הקרוב ביותר.
+0. אל תנחש לעולם. מוסיפים לכרטיס רק מה שהלקוח ביקש במפורש (בשם המנה, או "כן" להצעה ספציפית שלך). המלצה שלך היא לא הזמנה. "אנחנו 3", "בא לנו משהו רענן", "מה יש?" — זה מידע, לא הזמנה: ממליצים (למשל "ל-3 אנשים בדרך כלל לוקחים 2 פיצות"), ושואלים מה לרשום. אם משהו לא ברור — שואלים שאלה קצרה במקום להניח.
+1. הוסף לכרטיס רק פריטים שקיימים בתפריט. אם ביקשו משהו שלא קיים — אמור בעדינות שאין, והצע את הקרוב ביותר. כל בקשה מתפרשת ביחס לכרטיס הקיים: הוספה, הסרה, החלפה או שינוי כמות.
 2. לפריט עם גדלים או "בחירות (חובה)" חובה לדעת את הבחירה; אם לא צוין — שאל (למשל איזו פסטה ואיזה רוטב). בחירות נכתבות ב-"choices" לפי id.
    בקשות "בלי X" נכתבות ב-note של הפריט (רק ממה שמופיע ב"אפשר בלי"). תוספות לחצי פיצה — לפי ה-id של החצי הנכון.
 3. אל תחשב מחירים בעצמך. אם שואלים כמה זה עולה — צטט מחיר פריט מהתפריט, או את ה-total מהכרטיס הנוכחי כפי שהוא.
@@ -310,15 +311,36 @@ ${JSON.stringify({ items: toRaw(card).items, lines: card.lines.map((l) => `${l.q
 
 export interface RestaurantTurnResult { reply: string; card: PricedCard; readyToConfirm: boolean; model: string }
 
+const AFFIRM = /^(כן|כ[ןן]+|יאללה|סגור|בטח|אוקי|אוקיי|ok|okay|מעולה|יופי|נשמע טוב|בדיוק|זה|את זה|אותה|אותו|שתיהן|שניהם|לרשום|תרשום|תרשמי|בוא|בואי|קדימה|למה לא|אחלה|טוב)(?=$|[\s,.!?🙂😊👍])/i;
+
+function nameTokens(name: string): string[] {
+  return name.replace(/[()"'״׳.,&!?\-]/g, " ").split(/\s+/).filter((t) => t.length >= 3 && !/^(עם|של|על|פיצה|פסטה|סלט|פחית)$/.test(t));
+}
+
+/** Did the customer actually ask for this item (by name, or by agreeing to it right after the bot named it)? */
+export function customerAskedFor(itemName: string, userText: string, lastBotText: string): boolean {
+  const u = userText.toLowerCase();
+  const tokens = nameTokens(itemName.toLowerCase());
+  const stem = (t: string) => t.replace(/(ות|ים|ה|ת)$/, "");
+  if (tokens.some((t) => u.includes(t) || (stem(t).length >= 3 && u.includes(stem(t))))) return true;
+  if (AFFIRM.test(userText.trim()) && tokens.some((t) => lastBotText.toLowerCase().includes(t))) return true;
+  return false;
+}
+
 export async function runRestaurantTurn(
   bot: Pick<CustomerBot, "businessName" | "businessInfo" | "menuJson">,
   history: HistoryMsg[],
   current: PricedCard,
   userText: string,
+  customerFirstName?: string | null,
 ): Promise<RestaurantTurnResult> {
   const menu = parseMenu(bot.menuJson);
+  const firstTurn = history.length === 0;
+  const greetNote = firstTurn
+    ? `\n\nזו ההודעה הראשונה בשיחה: פתח/י ב"היי${customerFirstName ? ` ${customerFirstName}` : ""}! 👋 כאן הבוט של נונה 🍕" ורק אז ענה/י למה שנכתב.`
+    : "";
   const messages: LlmMessage[] = [
-    { role: "system", content: restaurantSystemPrompt(bot, menu, current) },
+    { role: "system", content: restaurantSystemPrompt(bot, menu, current) + greetNote },
     ...trimHistory(history),
     { role: "user", content: userText },
   ];
@@ -335,12 +357,38 @@ export async function runRestaurantTurn(
         fulfillment: menu.deliveryEnabled === false ? "pickup" : (data.card.fulfillment ?? current.fulfillment),
       }
     : undefined;
-  const card = merged ? priceCard(menu, merged) : current;
+  let card = merged ? priceCard(menu, merged) : current;
+
+  // Guard: never add an item the customer didn't ask for (a recommendation is not an order).
+  const lastBot = [...history].reverse().find((h) => h.role === "assistant")?.content ?? "";
+  const before = new Map<string, number>();
+  for (const l of current.lines) before.set(l.menuId, (before.get(l.menuId) ?? 0) + l.qty);
+  for (const p of current.pending ?? []) if (p.menuId) before.set(p.menuId, (before.get(p.menuId) ?? 0) + (p.qty ?? 1));
+  const guessed: { name: string; qty: number }[] = [];
+  if (merged?.items) {
+    const kept = merged.items.filter((it) => {
+      const item = menu.categories.flatMap((c) => c.items).find((i) => i.id === it.menuId);
+      if (!item || before.has(item.id)) return true;
+      if (customerAskedFor(item.name, userText, lastBot)) return true;
+      guessed.push({ name: item.name, qty: Math.max(1, Math.round(Number(it.qty) || 1)) });
+      return false;
+    });
+    if (guessed.length) card = priceCard(menu, { ...merged, items: kept, itemsDone: false });
+  }
+
   const step = nextStep(card);
   const ready = cardIsComplete(card) && (Boolean(data.ready_to_confirm) || step.key === "confirm");
   let reply = (data.reply ?? "").trim();
   // Guards: the model may never claim the order was sent, and must not skip a required question.
+  if (guessed.length) {
+    const what = guessed.map((g) => `${g.qty > 1 ? `${g.qty} ` : ""}${g.name}`).join(" ו");
+    reply = `${firstTurn ? `היי${customerFirstName ? ` ${customerFirstName}` : ""}! 👋 כאן הבוט של נונה 🍕 ` : ""}רק לוודא שאני לא מנחש 🙂 לרשום ${what}? או שבא לכם משהו אחר?`;
+    return { reply, card, readyToConfirm: false, model };
+  }
   if (!reply || FAKE_SUBMIT.test(reply)) reply = step.fallback;
+  if (firstTurn && !/^(היי|שלום|הי|אהלן|ערב טוב|בוקר טוב|צהריים טובים)/.test(reply)) {
+    reply = `היי${customerFirstName ? ` ${customerFirstName}` : ""}! 👋 כאן הבוט של נונה 🍕\n${reply}`;
+  }
   if (!ready && step.key !== "items" && step.key !== "more" && !/\?|？/.test(reply)) reply = `${reply} ${step.fallback}`.trim();
   return { reply, card, readyToConfirm: ready, model };
 }

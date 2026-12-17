@@ -80,6 +80,34 @@ export async function chatJson<T = Record<string, unknown>>(
   temperature = 0.3,
 ): Promise<{ data: T; model: string }> {
   const errors: string[] = [];
+  const anthropicKey = process.env.ANTHROPIC_API_KEY;
+  if (anthropicKey) {
+    const model = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+    try {
+      const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n") +
+        "\n\nReturn only a single valid JSON object, no prose around it.";
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-api-key": anthropicKey, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify({
+          model, max_tokens: maxTokens, temperature, system,
+          messages: messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role, content: m.content })),
+        }),
+        signal: AbortSignal.timeout(45_000),
+      });
+      if (!res.ok) throw new Error(`${model} HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+      const data = (await res.json()) as { content?: { type: string; text?: string }[] };
+      const text = (data.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("");
+      try {
+        return { data: extractJson(text) as T, model: `anthropic/${model}` };
+      } catch {
+        if (text.trim()) return { data: { reply: text.trim() } as T, model: `anthropic/${model}` };
+        throw new Error("empty response");
+      }
+    } catch (err) {
+      errors.push(String(err instanceof Error ? err.message : err));
+    }
+  }
   const groqKey = process.env.GROQ_API_KEY;
   if (groqKey) {
     const chain = groqChain().filter((m) => !unavailable.has(m));

@@ -304,7 +304,7 @@ async function handleUpdate(bot: CustomerBot, update: TgUpdate): Promise<void> {
       if (gotContact) {
         current = priceCard(parseMenu(bot.menuJson), { ...toRaw(current), phone: normalizePhone(msg.contact!.phone_number) });
       }
-      const turn = await runRestaurantTurn(bot, history, current, userText);
+      const turn = await runRestaurantTurn(bot, history, current, userText, msg.from?.first_name ?? null);
       history = [...history, { role: "user", content: userText }, { role: "assistant", content: turn.reply }];
       const nextState: SessionState = { ...state, card: turn.card, confirmNonce: null };
 
