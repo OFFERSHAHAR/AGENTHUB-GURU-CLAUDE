@@ -254,7 +254,7 @@ function Desk({ botId }: { botId: number }) {
           {!history.length && (
             <div className="text-center text-sm text-muted-foreground mt-10 space-y-2">
               <div>נסו לכתוב כמו לקוח, למשל:</div>
-              {["היי, אפשר 2 פיצות שלמות אחת עם פטריות?", "יש לכם משלוחים? כמה זה עולה?", "משולש מרגריטה וקולה, איסוף"].map((s) => (
+              {["היי, אפשר מרגריטה עם פטריות על חצי ודירטי משרום?", "יש לכם משלוחים?", "פסטה בהרכבה וקולה זירו"].map((s) => (
                 <button key={s} onClick={() => sendMsg(s)} className="block mx-auto px-3 py-1.5 rounded-full bg-white border text-slate-700">{s}</button>
               ))}
             </div>

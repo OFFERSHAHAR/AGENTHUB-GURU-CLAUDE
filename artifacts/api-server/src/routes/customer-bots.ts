@@ -255,7 +255,7 @@ async function handleUpdate(bot: CustomerBot, update: TgUpdate): Promise<void> {
     const profile = state.profile;
     await saveSession(bot.id, chatId, [], { profile }, fromName);
     const greet = bot.kind === "restaurant_orders"
-      ? `היי${msg.from?.first_name ? ` ${escapeHtml(msg.from.first_name)}` : ""}! כאן ${escapeHtml(bot.businessName)} 🍕\nמה בא לך להזמין היום?`
+      ? `היי${msg.from?.first_name ? ` ${escapeHtml(msg.from.first_name)}` : ""}! כאן ${escapeHtml(bot.businessName)} 🍕\nמה בא לך להזמין היום?${parseMenu(bot.menuJson).deliveryEnabled === false ? "\n(בבוט מזמינים לאיסוף עצמי)" : ""}`
       : `היי! כאן ${escapeHtml(bot.businessName)}. איך אפשר לעזור?`;
     await send(bot.botToken, chatId, greet, { reply_markup: { remove_keyboard: true } });
     return;

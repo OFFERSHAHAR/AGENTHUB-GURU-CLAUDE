@@ -203,11 +203,15 @@ export interface Menu {
   currency: string;
   deliveryFee: number;
   minOrderForDelivery: number;
+  /** false = the bot takes pickup orders only; delivery requests are redirected. */
+  deliveryEnabled?: boolean;
+  /** What to tell a customer who wants delivery when deliveryEnabled is false. */
+  deliveryRedirect?: string;
   categories: { name: string; items: MenuItem[] }[];
 }
 
 // NoNa (פיצה נונה | אילת) — taken from its Wolt menu, Dec 2026.
-// Delivery fee / minimum below are placeholders for the restaurant's own delivery.
+// NoNa has no own delivery: delivery goes through Wolt / Ba Li BeClick, the bot takes pickup orders.
 const NONA_TOPPINGS: [string, string][] = [
   ["green_olives", "זיתים ירוקים"], ["kalamata", "קלמטה"], ["garlic_confit", "שום קונפי"], ["pesto", "פסטו"],
   ["artichoke", "ארטישוק"], ["corn", "תירס"], ["red_onion", "בצל סגול"], ["mushrooms", "פטריות"], ["extra_cheese", "אקסטרה גבינה"],
@@ -220,8 +224,10 @@ const MARGHERITA_EXTRAS: MenuExtra[] = [
 
 export const DEFAULT_MENU: Menu = {
   currency: "₪",
-  deliveryFee: 12,
+  deliveryFee: 0,
   minOrderForDelivery: 0,
+  deliveryEnabled: false,
+  deliveryRedirect: "משלוחים של נונה יוצאים דרך וולט (https://wolt.com/he/isr/eilat/restaurant/pyzh-nwnh) או דרך אפליקציית בא לי בקליק. בבוט מזמינים לאיסוף עצמי.",
   categories: [
     {
       name: "פיצות (מגש ניו יורקי)",

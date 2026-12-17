@@ -160,7 +160,7 @@ export function priceCard(menu: Menu, raw: RawCard): PricedCard {
   const phone = normalizePhone(phoneRaw);
   if (phoneRaw && !phone) problems.push("מספר הטלפון לא תקין (צריך מספר ישראלי, למשל 0501234567)");
   const subtotal = lines.reduce((a, l) => a + l.lineTotal, 0);
-  const deliveryFee = fulfillment === "delivery" ? menu.deliveryFee : 0;
+  const deliveryFee = fulfillment === "delivery" && menu.deliveryEnabled !== false ? menu.deliveryFee : 0;
 
   const card: PricedCard = {
     lines, fulfillment,
@@ -172,7 +172,9 @@ export function priceCard(menu: Menu, raw: RawCard): PricedCard {
   if (!fulfillment) card.missing.push("משלוח או איסוף עצמי");
   if (!card.customerName) card.missing.push("שם");
   if (!phone) card.missing.push("טלפון");
-  if (fulfillment === "delivery" && !card.address) card.missing.push("כתובת למשלוח");
+  if (fulfillment === "delivery" && menu.deliveryEnabled === false) {
+    card.problems.push("אין משלוחים דרך הבוט — רק איסוף עצמי");
+  } else if (fulfillment === "delivery" && !card.address) card.missing.push("כתובת למשלוח");
   if (fulfillment === "delivery" && subtotal > 0 && subtotal < menu.minOrderForDelivery) {
     card.problems.push(`מינימום הזמנה למשלוח ${menu.minOrderForDelivery}${menu.currency} (כרגע ${subtotal}${menu.currency})`);
   }
@@ -211,7 +213,11 @@ function menuForPrompt(menu: Menu): string {
       out.push(`- id=${i.id} | ${i.name}${i.description ? ` (${i.description})` : ""} | ${price}${ch}${ex}${rm}`);
     }
   }
-  out.push(`דמי משלוח: ${menu.deliveryFee}${menu.currency}. מינימום להזמנה במשלוח: ${menu.minOrderForDelivery}${menu.currency}.`);
+  if (menu.deliveryEnabled === false) {
+    out.push(`משלוחים: הבוט לא מקבל הזמנות משלוח — רק איסוף עצמי (fulfillment="pickup"). למי שרוצה משלוח: ${menu.deliveryRedirect ?? "להזמין דרך אפליקציות המשלוחים."}`);
+  } else {
+    out.push(`דמי משלוח: ${menu.deliveryFee}${menu.currency}. מינימום להזמנה במשלוח: ${menu.minOrderForDelivery}${menu.currency}.`);
+  }
   return out.join("\n");
 }
 
@@ -234,7 +240,7 @@ ${JSON.stringify({ items: toRaw(card).items, lines: card.lines.map((l) => `${l.q
 2. לפריט עם גדלים או "בחירות (חובה)" חובה לדעת את הבחירה; אם לא צוין — שאל (למשל איזו פסטה ואיזה רוטב). בחירות נכתבות ב-"choices" לפי id.
    בקשות "בלי X" נכתבות ב-note של הפריט (רק ממה שמופיע ב"אפשר בלי"). תוספות לחצי פיצה — לפי ה-id של החצי הנכון.
 3. אל תחשב מחירים בעצמך. אם שואלים כמה זה עולה — צטט מחיר פריט מהתפריט, או את ה-total מהכרטיס הנוכחי כפי שהוא.
-4. אסוף בהדרגה, שאלה אחת בכל פעם: מה מזמינים → משלוח או איסוף → שם → טלפון → כתובת (רק במשלוח) → אמצעי תשלום (מזומן או אשראי בעת קבלה). אל תשאל שוב על משהו שכבר בכרטיס.
+4. אסוף בהדרגה, שאלה אחת בכל פעם: מה מזמינים → משלוח או איסוף (אם אין משלוחים בבוט — אל תשאל; קבע pickup, ואם הלקוח מבקש משלוח הפנה אותו בנימוס לאפליקציות כפי שכתוב למעלה, כולל הקישור, והצע איסוף עצמי) → שם → טלפון → כתובת (רק במשלוח) → אמצעי תשלום (מזומן או אשראי במקום). אל תשאל שוב על משהו שכבר בכרטיס.
 5. לעולם אל תגיד שההזמנה נשלחה או אושרה. כשהכול מלא, כתוב שאתה מציג סיכום לאישור, והחזר ready_to_confirm=true. האישור עצמו נעשה בכפתור.
 6. אם הלקוח רוצה לבטל/להתחיל מחדש — החזר כרטיס ריק.
 7. שאלות שאינן הזמנה — ענה רק מתוך מידע העסק; אם אין מידע — אמור שתבדוק עם הצוות.
