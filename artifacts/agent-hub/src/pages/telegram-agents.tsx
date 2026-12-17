@@ -42,13 +42,15 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return data as T;
 }
 
-const NONA_INFO = `שם: פיצה נונה (NONA) — מסעדת רחוב איטלקית בסגנון ניו יורק, אילת
-מיקום: מתחם שבעת הכוכבים, אילת (מול שדה התעופה הישן)
-כשרות: כשר חלבי, בהשגחת רבנות אילת
-שעות: א'-ה' 12:00-24:00 | ו' 12:00-16:00 | מוצ"ש 18:30-24:00
-פיצות: מגש ניו יורקי, בצק בהתפחה 48 שעות
+const NONA_INFO = `שם: NoNa — New York Style Pizza, אילת
+מיקום: מתחם שבעת הכוכבים, אילת (ניווט בוויז: https://waze.com/ul/hsv2b5kk60)
+כשרות: כשר למהדרין
+שעות: א'-ה' 12:00-24:00 | מוצ"ש 19:00-24:00
+ישיבה: 350 מקומות, אין צורך בהזמנת מקום
+פיצות: מגש ניו יורקי, בצק דק עם שוליים פריכים
 משלוחים: דרך וולט או אפליקציית בא לי בקליק. בבוט מזמינים לאיסוף עצמי בלבד
-תשלום: במקום, בעת האיסוף (מזומן או אשראי)
+תשלום: במקום, בעת האיסוף
+אינסטגרם: instagram.com/nona_eilat
 טלפון: (למלא)`;
 
 export default function TelegramAgentsPage() {
@@ -147,6 +149,7 @@ export default function TelegramAgentsPage() {
         body: JSON.stringify({
           name: editing.name, businessName: editing.businessName, businessInfo: editing.businessInfo,
           ...(editing.kind === "restaurant_orders" && editing.menuJson ? { menuJson: editing.menuJson } : {}),
+          ...((editing as Bot & { newToken?: string }).newToken ? { botToken: (editing as Bot & { newToken?: string }).newToken } : {}),
         }),
       });
       setEditing(null);
@@ -312,6 +315,10 @@ export default function TelegramAgentsPage() {
             </label>
             <label className="block text-sm space-y-1">מידע העסק
               <textarea rows={8} className="w-full rounded-lg border px-3 py-2 text-[13px]" value={editing.businessInfo} onChange={(e) => setEditing({ ...editing, businessInfo: e.target.value })} />
+            </label>
+            <label className="block text-sm space-y-1">החלפת טוקן (למשל אחרי העברת הבוט לחשבון של העסק) — להשאיר ריק אם לא משתנה
+              <input dir="ltr" className="w-full rounded-lg border px-3 py-2 font-mono text-xs" placeholder="123456789:AA..."
+                value={(editing as Bot & { newToken?: string }).newToken ?? ""} onChange={(e) => setEditing({ ...editing, newToken: e.target.value } as Bot)} />
             </label>
             {editing.kind === "restaurant_orders" && (
               <label className="block text-sm space-y-1">תפריט (JSON)

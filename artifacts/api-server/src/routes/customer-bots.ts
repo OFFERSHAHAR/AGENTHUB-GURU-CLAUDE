@@ -456,8 +456,22 @@ router.patch("/customer-bots/:id", async (req, res): Promise<void> => {
     } catch { res.status(400).json({ error: "התפריט אינו JSON תקין (חייב categories)" }); return; }
     set.menuJson = b.menuJson;
   }
+  if (typeof b.botToken === "string" && b.botToken.trim()) {
+    const token = b.botToken.trim();
+    try {
+      const me = await tg<{ username?: string }>(token, "getMe", {});
+      set.botToken = token;
+      set.botUsername = me.username ?? null;
+    } catch {
+      res.status(400).json({ error: "טלגרם דחה את הטוקן החדש" });
+      return;
+    }
+  }
   const [bot] = await db.update(customerBotsTable).set(set).where(eq(customerBotsTable.id, id)).returning();
   if (!bot) { res.status(404).json({ error: "not_found" }); return; }
+  if (set.botToken) {
+    try { await registerWebhook(bot, req); } catch (err) { await setBotError(bot.id, String(err)); }
+  }
   res.json({ ...publicBot(bot), adminCode: bot.adminCode });
 });
 

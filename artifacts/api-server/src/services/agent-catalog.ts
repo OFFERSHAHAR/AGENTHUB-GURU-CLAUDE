@@ -210,16 +210,19 @@ export interface Menu {
   categories: { name: string; items: MenuItem[] }[];
 }
 
-// NoNa (פיצה נונה | אילת) — taken from its Wolt menu, Dec 2026.
-// NoNa has no own delivery: delivery goes through Wolt / Ba Li BeClick, the bot takes pickup orders.
-const NONA_TOPPINGS: [string, string][] = [
-  ["green_olives", "זיתים ירוקים"], ["kalamata", "קלמטה"], ["garlic_confit", "שום קונפי"], ["pesto", "פסטו"],
-  ["artichoke", "ארטישוק"], ["corn", "תירס"], ["red_onion", "בצל סגול"], ["mushrooms", "פטריות"], ["extra_cheese", "אקסטרה גבינה"],
+// NoNa (פיצה נונה | אילת) — from its Tabit pickup menu (tabitisrael.co.il, siteName=nonapizza), Dec 2026.
+// NoNa has no own delivery in the bot: delivery goes through Wolt / Ba Li BeClick, the bot takes pickup orders.
+// [id, name, price on half, price on whole pizza]
+const NONA_TOPPINGS: [string, string, number, number][] = [
+  ["green_olives", "זיתים ירוקים", 3, 5], ["kalamata", "קלמטה", 3, 5], ["garlic_confit", "שום קונפי", 3, 5],
+  ["pesto", "פסטו", 3, 5], ["artichoke", "ארטישוק", 3, 5], ["corn", "תירס", 3, 5], ["red_onion", "בצל סגול", 3, 5],
+  ["mushrooms", "פטריות", 3, 5], ["stracciatella", "סטרצ'טלה", 10, 10], ["extra_cheese", "אקסטרה גבינה", 3, 5],
+  ["bulgarian", "גבינה בולגרית", 10, 10], ["hot_pepper", "פלפל חריף", 3, 3], ["tomato", "עגבניה", 3, 3],
 ];
 const MARGHERITA_EXTRAS: MenuExtra[] = [
-  ...NONA_TOPPINGS.map(([id, name]) => ({ id: `${id}_all`, name: `${name} (על כל הפיצה)`, price: 5 })),
-  ...NONA_TOPPINGS.map(([id, name]) => ({ id: `${id}_right`, name: `${name} (חצי ימין)`, price: 3 })),
-  ...NONA_TOPPINGS.map(([id, name]) => ({ id: `${id}_left`, name: `${name} (חצי שמאל)`, price: 3 })),
+  ...NONA_TOPPINGS.map(([id, name, , whole]) => ({ id: `${id}_all`, name: `${name} (על כל הפיצה)`, price: whole })),
+  ...NONA_TOPPINGS.map(([id, name, half]) => ({ id: `${id}_right`, name: `${name} (חצי ימין)`, price: half })),
+  ...NONA_TOPPINGS.map(([id, name, half]) => ({ id: `${id}_left`, name: `${name} (חצי שמאל)`, price: half })),
 ];
 
 export const DEFAULT_MENU: Menu = {
@@ -234,6 +237,7 @@ export const DEFAULT_MENU: Menu = {
       items: [
         { id: "margherita_nyc", name: "מרגריטה NYC", description: "רוטב אדום, מוצרלה, פרמזן, אורגנו טרי ובזיליקום. אפשר תוספות על כל הפיצה או על חצי", price: 60, extras: MARGHERITA_EXTRAS, removable: ["פרמזן", "בזיליקום"] },
         { id: "dirty_shroom", name: "דירטי משרום", description: "קרם שמנת פורטבלו, מוצרלה, פרמזן, אורגנו טרי, כמהין ובזיליקום", price: 74, removable: ["איולי כמהין", "פרמזן", "בזיליקום"] },
+        { id: "soho", name: "סוהו", description: "קרם פרמזן, ארטישוק, שום קונפי, בצל סגול, אורגנו טרי, זיתי קלמטה, מוצרלה ופרמזן", price: 74, removable: ["ארטישוק", "בצל סגול", "קלמטה", "שום קונפי", "פרמזן", "בזיליקום"] },
         { id: "goldigerit", name: "גולדיגרית", description: "קרם תירס, גרעיני תירס, פרמזן, אורגנו טרי, בזיליקום, עירית ודבש חריף", price: 74, removable: ["דבש חריף", "פרמזן", "בזיליקום"] },
         { id: "fresca_stracciatella", name: "פרסקה סטרצ'טלה", description: "רוטב אדום, סטרצ'טלה, פרמזן, אורגנו טרי, דבש חריף ובזיליקום", price: 74, removable: ["דבש חריף", "פרמזן", "בזיליקום"] },
         { id: "sweet_crunch", name: "סוויט & קראנץ'", description: "קרם בטטה, מוצרלה, פרמזן, אורגנו טרי, צ'דר ופסטו", price: 74, removable: ["פרמזן", "בזיליקום"] },
@@ -277,6 +281,14 @@ export const DEFAULT_MENU: Menu = {
       ],
     },
     {
+      name: "דיפים",
+      items: [
+        { id: "dip_garlic_aioli", name: "איולי שום קונפי", price: 3 },
+        { id: "dip_hot_honey", name: "הוט האני", price: 3 },
+        { id: "dip_marinara", name: "מרינרה סוס", price: 3 },
+      ],
+    },
+    {
       name: "שתייה קלה",
       items: [
         { id: "cola", name: "קולה פחית", price: 12 },
@@ -286,8 +298,17 @@ export const DEFAULT_MENU: Menu = {
         { id: "fanta", name: "פנטה פחית", price: 12 },
         { id: "grapes", name: "ענבים", price: 12 },
         { id: "strawberry_banana", name: "תות בננה", price: 12 },
+        { id: "nestea", name: "נסטי", price: 12 },
         { id: "soda", name: "סודה", price: 10 },
         { id: "water", name: "מים מינרליים", price: 10 },
+      ],
+    },
+    {
+      name: "בירה ומרגריטה",
+      items: [
+        { id: "estrella_draft", name: "בירה חבית אסטרלה דאם 330 מ״ל", description: "אלכוהול — מגיל 18", price: 16 },
+        { id: "frozen_margarita_alc", name: "מרגריטה אלכוהולית קפואה 330 מ״ל", description: "אלכוהול — מגיל 18", price: 16 },
+        { id: "frozen_margarita", name: "מרגריטה קפואה (ללא אלכוהול) 330 מ״ל", price: 10 },
       ],
     },
     {

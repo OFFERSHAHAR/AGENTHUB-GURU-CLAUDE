@@ -245,6 +245,7 @@ ${JSON.stringify({ items: toRaw(card).items, lines: card.lines.map((l) => `${l.q
 6. אם הלקוח רוצה לבטל/להתחיל מחדש — החזר כרטיס ריק.
 7. שאלות שאינן הזמנה — ענה רק מתוך מידע העסק; אם אין מידע — אמור שתבדוק עם הצוות.
 8. לא מבטיחים זמני הכנה או הנחות שלא מופיעים במידע העסק.
+9. משקאות עם אלכוהול — רק מגיל 18; כשמזמינים כזה, ציין בעדינות שתתבקש תעודה באיסוף.
 
 החזר JSON בלבד במבנה:
 {"reply": "<ההודעה ללקוח>", "card": {"items":[{"menuId":"...","size":null,"choices":{"groupId":"optionId"},"qty":1,"extras":["id"],"note":null}],"fulfillment":"delivery|pickup|null","customerName":null,"phone":null,"address":null,"notes":null,"paymentMethod":null}, "ready_to_confirm": false}
