@@ -266,11 +266,11 @@
     const has = (s) => extras.some((e) => e.endsWith("_" + s));
     const fill = (s) => has("all") || has(s) ? "#f7c600" : "#f1d9a6";
     return '<svg width="120" height="120" viewBox="0 0 120 120"><circle cx="60" cy="60" r="56" fill="#d9a35c"/>' +
-      '<path d="M60 10 A50 50 0 0 1 60 110 Z" fill="' + fill("left") + '"/>' +
-      '<path d="M60 10 A50 50 0 0 0 60 110 Z" fill="' + fill("right") + '"/>' +
+      '<path d="M60 10 A50 50 0 0 1 60 110 Z" fill="' + fill("right") + '"/>' +
+      '<path d="M60 10 A50 50 0 0 0 60 110 Z" fill="' + fill("left") + '"/>' +
       '<line x1="60" y1="8" x2="60" y2="112" stroke="#1b1a17" stroke-width="2" stroke-dasharray="4 4"/>' +
-      '<text x="30" y="64" font-size="11" font-weight="800" text-anchor="middle" fill="#1b1a17">ימין</text>' +
-      '<text x="90" y="64" font-size="11" font-weight="800" text-anchor="middle" fill="#1b1a17">שמאל</text></svg>';
+      '<text x="90" y="64" font-size="11" font-weight="800" text-anchor="middle" fill="#1b1a17">ימין</text>' +
+      '<text x="30" y="64" font-size="11" font-weight="800" text-anchor="middle" fill="#1b1a17">שמאל</text></svg>';
   }
 
   function renderSheet() {
