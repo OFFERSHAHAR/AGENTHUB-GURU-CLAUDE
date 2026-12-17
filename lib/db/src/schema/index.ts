@@ -18,3 +18,4 @@ export * from "./palgate_permits";
 export * from "./settings";
 export * from "./settings_history";
 export * from "./email_leads";
+export * from "./customer_bots";

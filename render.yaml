@@ -21,7 +21,7 @@ services:
     plan: free            # חינם; נרדם אחרי 15 דק' חוסר פעילות (cold start ~50ש')
     region: frankfurt
     autoDeploy: true
-    buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @workspace/api-server build
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm --filter @workspace/api-server build
     startCommand: node --enable-source-maps artifacts/api-server/dist/index.mjs
     envVars:
       - key: DATABASE_URL
@@ -83,7 +83,7 @@ services:
   - type: web
     name: agenthub-guru-claude
     runtime: static
-    buildCommand: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @workspace/agent-hub build
+    buildCommand: pnpm install --no-frozen-lockfile && pnpm --filter @workspace/agent-hub build
     staticPublishPath: artifacts/agent-hub/dist/public
     envVars:
       - key: BASE_PATH

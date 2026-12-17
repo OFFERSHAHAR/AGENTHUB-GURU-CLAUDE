@@ -36,6 +36,8 @@ const AorAcademy = lazy(() => import("@/pages/aor-academy"));
 const GeverMiniApp = lazy(() => import("@/pages/gever-miniapp"));
 const JarvisMiniApp = lazy(() => import("@/pages/jarvis-miniapp"));
 const ControlRoomPage = lazy(() => import("@/pages/control-room"));
+const TelegramAgentsPage = lazy(() => import("@/pages/telegram-agents"));
+const PizzeriaPage = lazy(() => import("@/pages/pizzeria"));
 // Disabled desktop voice assistants — re-enable together with their JSX below.
 // const Jarvis = lazy(() => import("@/components/jarvis"));
 // const Gabar = lazy(() => import("@/components/gabar"));
@@ -121,6 +123,8 @@ function AppRoutes() {
             <Route path="/email-leads" component={EmailLeadsPage} />
             <Route path="/settings" component={SettingsPage} />
             <Route path="/control-room" component={ControlRoomPage} />
+            <Route path="/telegram-agents" component={TelegramAgentsPage} />
+            <Route path="/pizzeria" component={PizzeriaPage} />
             <Route component={NotFound} />
           </Switch>
           </Suspense>

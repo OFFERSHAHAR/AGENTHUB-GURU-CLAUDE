@@ -3,7 +3,7 @@ import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, Bot, Building2, Sparkles, GitBranch, FlaskConical,
   Languages, ScrollText, GitMerge, Wrench, Globe2, PackageOpen, Library,
-  GraduationCap, DoorOpen, Settings, Search, FileText, LogOut, Zap, Mail, Menu, X, MonitorDot,
+  GraduationCap, DoorOpen, Settings, Search, FileText, LogOut, Zap, Mail, Menu, X, MonitorDot, Send, ChefHat,
 } from "lucide-react";
 import { useCurrentUser } from "@/components/auth-gate";
 import { openGlobalSearch } from "@/components/global-search";
@@ -18,6 +18,13 @@ const NAV_SECTIONS = [
       { href: "/agents",    label: "Agent Repo",   icon: Bot },
       { href: "/clients",   label: "Clients",      icon: Building2 },
       { href: "/workflows", label: "Workflows",    icon: GitBranch },
+    ],
+  },
+  {
+    label: "Customer Agents",
+    items: [
+      { href: "/telegram-agents", label: "ארסנל טלגרם",   icon: Send },
+      { href: "/pizzeria",        label: "הזמנות ומטבח", icon: ChefHat },
     ],
   },
   {
@@ -69,6 +76,8 @@ const PAGE_TITLES: [string, string][] = [
   ["/clients", "Clients"],
   ["/workflows", "Workflows"],
   ["/agent-specs", "Agent Specs"],
+  ["/telegram-agents", "ארסנל סוכני טלגרם"],
+  ["/pizzeria", "הזמנות ומטבח"],
   ["/spec-agent", "Spec Agent"],
   ["/lang-agent", "Lang Agent"],
   ["/connectivity", "Connectivity"],
