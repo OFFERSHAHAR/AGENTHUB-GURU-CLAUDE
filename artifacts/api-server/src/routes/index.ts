@@ -30,7 +30,7 @@ import emailClassifierRouter from "./email-classifier";
 import publicChatRouter from "./public-chat";
 import controlRoomRouter from "./control-room";
 import opensourceRouter from "./opensource";
-import customerBotsRouter from "./customer-bots";
+import customerBotsRouter, { bootstrapBotsFromEnv } from "./customer-bots";
 import { seedAgentCatalog } from "../services/agent-catalog";
 import { requireAuth } from "../middleware/require-auth";
 
@@ -72,7 +72,7 @@ router.use(opensourceRouter);
 router.use(customerBotsRouter);
 
 // Make sure the customer-agent catalog exists in the agents table (idempotent).
-void seedAgentCatalog();
+void seedAgentCatalog().then(() => bootstrapBotsFromEnv());
 
 // Start daily 05:00 maintenance scheduler (non-blocking)
 startMaintenanceScheduler();

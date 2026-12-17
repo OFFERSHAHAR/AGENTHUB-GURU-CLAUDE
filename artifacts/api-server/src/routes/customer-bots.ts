@@ -11,7 +11,7 @@ import {
   db, customerBotsTable, customerBotSessionsTable, restaurantOrdersTable, type CustomerBot,
 } from "@workspace/db";
 import { logger } from "../lib/logger";
-import { AGENT_TEMPLATES, DEFAULT_MENU, getTemplate } from "../services/agent-catalog";
+import { AGENT_TEMPLATES, DEFAULT_MENU, NONA_BUSINESS_INFO, getTemplate } from "../services/agent-catalog";
 import {
   EMPTY_CARD, CUSTOMER_STATUS_MESSAGES, STATUS_LABELS, cardIsComplete, createOrder, escapeHtml,
   formatCardHtml, formatHandoffHtml, formatTicketHtml, normalizePhone, orderToCard, parseMenu, priceCard,
@@ -564,5 +564,39 @@ router.patch("/restaurant-orders/:id", async (req, res): Promise<void> => {
   if (!order) { res.status(400).json({ error: "bad status or order" }); return; }
   res.json({ ...order, items: JSON.parse(order.items) });
 });
+
+/**
+ * One-time bootstrap from env (no UI login needed):
+ *   BOOTSTRAP_RESTAURANT_BOT_TOKEN — creates the NoNa order bot if no bot uses this token yet
+ *   BOOTSTRAP_RESTAURANT_ADMIN_CODE — the /kitchen code for that bot
+ */
+export async function bootstrapBotsFromEnv(): Promise<void> {
+  const token = process.env.BOOTSTRAP_RESTAURANT_BOT_TOKEN?.trim();
+  if (!token) return;
+  try {
+    const existing = await db.select().from(customerBotsTable).where(eq(customerBotsTable.botToken, token));
+    if (existing.length) {
+      await registerWebhook(existing[0]);
+      logger.info({ botId: existing[0].id }, "[customer-bots] bootstrap bot exists, webhook refreshed");
+      return;
+    }
+    const me = await tg<{ username?: string }>(token, "getMe", {});
+    const [bot] = await db.insert(customerBotsTable).values({
+      name: "NoNa — בוט הזמנות (בדיקה)",
+      kind: "restaurant_orders",
+      businessName: "NoNa פיצה ניו יורק",
+      businessInfo: NONA_BUSINESS_INFO,
+      menuJson: JSON.stringify(DEFAULT_MENU),
+      botToken: token,
+      botUsername: me.username ?? null,
+      webhookSecret: randomBytes(24).toString("hex"),
+      adminCode: process.env.BOOTSTRAP_RESTAURANT_ADMIN_CODE?.trim() || randomBytes(4).toString("hex"),
+    }).returning();
+    const url = await registerWebhook(bot);
+    logger.info({ botId: bot.id, username: bot.botUsername, url }, "[customer-bots] bootstrap bot created");
+  } catch (err) {
+    logger.error({ err }, "[customer-bots] bootstrap failed");
+  }
+}
 
 export default router;
