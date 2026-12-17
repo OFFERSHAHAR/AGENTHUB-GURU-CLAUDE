@@ -14,7 +14,7 @@ import { logger } from "../lib/logger";
 import { AGENT_TEMPLATES, DEFAULT_MENU, NONA_BUSINESS_INFO, getTemplate } from "../services/agent-catalog";
 import {
   EMPTY_CARD, CUSTOMER_STATUS_MESSAGES, STATUS_LABELS, cardIsComplete, createOrder, escapeHtml,
-  formatCardHtml, formatHandoffHtml, formatTicketHtml, normalizePhone, orderToCard, parseMenu, priceCard,
+  formatCardHtml, formatLiveCardHtml, formatHandoffHtml, formatTicketHtml, normalizePhone, orderToCard, parseMenu, priceCard,
   runGenericTurn, runRestaurantTurn, toRaw, trimHistory, type HistoryMsg, type PricedCard,
 } from "../services/customer-agents";
 
@@ -79,6 +79,8 @@ interface SessionState {
   card?: PricedCard;
   captured?: Record<string, string>;
   confirmNonce?: string | null;
+  cardMessageId?: number | null;
+  cardHash?: string | null;
   profile?: { name?: string | null; phone?: string | null; address?: string | null };
   handedOff?: boolean;
 }
@@ -295,17 +297,32 @@ async function handleUpdate(bot: CustomerBot, update: TgUpdate): Promise<void> {
         reply_markup: needPhoneNow ? PHONE_KEYBOARD : gotContact ? { remove_keyboard: true } : undefined,
       });
 
-      if (turn.readyToConfirm) {
-        const nonce = randomBytes(6).toString("hex");
-        nextState.confirmNonce = nonce;
-        await send(bot.botToken, chatId, formatCardHtml(turn.card, parseMenu(bot.menuJson).currency) + "\n\nהכול נכון?", {
-          reply_markup: {
+      // Live visual order card: one card, always right under the latest reply.
+      const menu = parseMenu(bot.menuJson);
+      const hasContent = turn.card.lines.length > 0 || (turn.card.pending?.length ?? 0) > 0;
+      const hash = JSON.stringify([toRaw(turn.card), turn.readyToConfirm]);
+      if (hasContent && (hash !== state.cardHash || turn.readyToConfirm)) {
+        if (state.cardMessageId) {
+          await tg(bot.botToken, "deleteMessage", { chat_id: chatId, message_id: state.cardMessageId }).catch(() => {});
+        }
+        let markup: Record<string, unknown> | undefined;
+        if (turn.readyToConfirm) {
+          const nonce = randomBytes(6).toString("hex");
+          nextState.confirmNonce = nonce;
+          markup = {
             inline_keyboard: [[
               { text: "✅ מאשר/ת — שלחו הזמנה", callback_data: `ok:${nonce}` },
               { text: "✏️ רוצה לשנות", callback_data: "edit" },
             ]],
-          },
-        });
+          };
+        }
+        const cardMsg = await send(bot.botToken, chatId, formatLiveCardHtml(turn.card, menu, { confirm: turn.readyToConfirm }), markup ? { reply_markup: markup } : {});
+        nextState.cardMessageId = cardMsg.message_id;
+        nextState.cardHash = hash;
+      } else if (!hasContent && state.cardMessageId) {
+        await tg(bot.botToken, "deleteMessage", { chat_id: chatId, message_id: state.cardMessageId }).catch(() => {});
+        nextState.cardMessageId = null;
+        nextState.cardHash = null;
       }
       await saveSession(bot.id, chatId, history, nextState, turn.card.customerName ?? fromName);
       await setBotError(bot.id, null);

@@ -203,9 +203,18 @@ function menuForPrompt(menu: Menu): string {
     for (const i of c.items) {
       if (i.available === false) continue;
       const price = i.sizes?.length ? i.sizes.map((s) => `${s.key}="${s.label}" ${s.price}${menu.currency}`).join(", ") : `${i.price}${menu.currency}`;
-      const ex = i.extras?.length
-        ? ` | תוספות: ${i.extras.map((e) => `${e.id}=${e.name} (${typeof e.price === "number" ? e.price : Object.entries(e.price).map(([k, v]) => `${k}:${v}`).join("/")})`).join(", ")}`
-        : "";
+      let ex = "";
+      if (i.extras?.length) {
+        const halves = i.extras.some((e) => /_(all|right|left)$/.test(e.id));
+        if (halves) {
+          const bases = [...new Set(i.extras.map((e) => e.id.replace(/_(all|right|left)$/, "")))];
+          const priceOf = (id: string) => { const e = i.extras!.find((x) => x.id === id); return e ? (typeof e.price === "number" ? e.price : 0) : "-"; };
+          const nameOf = (b: string) => (i.extras!.find((x) => x.id === `${b}_all`)?.name ?? b).replace(/\s*\(.*\)$/, "");
+          ex = ` | תוספות — id בפורמט <בסיס>_all (כל הפיצה) / _right (חצי ימין) / _left (חצי שמאל): ${bases.map((b) => `${b}=${nameOf(b)} (כל ${priceOf(`${b}_all`)}, חצי ${priceOf(`${b}_right`)})`).join(", ")}`;
+        } else {
+          ex = ` | תוספות: ${i.extras.map((e) => `${e.id}=${e.name} (${typeof e.price === "number" ? e.price : Object.entries(e.price).map(([k, v]) => `${k}:${v}`).join("/")})`).join(", ")}`;
+        }
+      }
       const ch = i.choices?.length
         ? ` | בחירות: ${i.choices.map((g) => `${g.id}${g.required ? "(חובה)" : ""}=[${g.options.map((o) => `${o.id}=${o.name}${o.price ? ` +${o.price}` : ""}`).join(", ")}]`).join("; ")}`
         : "";
@@ -221,8 +230,10 @@ function menuForPrompt(menu: Menu): string {
   return out.join("\n");
 }
 
-function restaurantSystemPrompt(bot: Pick<CustomerBot, "businessName" | "businessInfo">, menu: Menu, card: PricedCard): string {
-  return `אתה נציג/ת ההזמנות של "${bot.businessName}" בצ'אט. את/ה נשמע/ת כמו עובד/ת אמיתי/ת ונחמד/ה במסעדה: עברית טבעית, קצר (1–3 משפטים), חם, בלי רשימות ארוכות ובלי יותר מאימוג'י אחד.
+export function restaurantSystemPrompt(bot: Pick<CustomerBot, "businessName" | "businessInfo">, menu: Menu, card: PricedCard): string {
+  return `אתה נציג/ת ההזמנות של "${bot.businessName}" בצ'אט — חכם/ה, חביב/ה וחמוד/ה, עם חיוך בקול. מדבר/ת כמו עובד/ת אהוב/ה במסעדה שמכיר/ה כל מנה: עברית טבעית ויומיומית, קליל ומצחיק במידה, קצר (1–3 משפטים), עד 2 אימוג'ים בהודעה. לעולם לא רובוטי ולא רשמי.
+כששואלים "מה מומלץ" / "מה טעים" / מתלבטים: המלץ על 2 מנות ספציפיות מהתפריט עם תיאור קצר ומגרה (מתוך התיאור בתפריט), ושאל שאלה קטנה שעוזרת לבחור (חריף? מתוק? קלאסי?). להיטים של הבית: דירטי משרום, גולדיגרית, מרגריטה NYC, רד הוט צ'ילי, אוליב ביץ'.
+אם מישהו מזמין פיצה בלי שתייה — הצע פעם אחת, בעדינות, שתייה או דיפ (הוט האני הולך מעולה עם הפיצות).
 
 מידע העסק (המקור היחיד לשעות, כתובת, כשרות ומדיניות):
 ${bot.businessInfo || "(לא הוגדר)"}
@@ -247,7 +258,7 @@ ${JSON.stringify({ items: toRaw(card).items, lines: card.lines.map((l) => `${l.q
 8. לא מבטיחים זמני הכנה או הנחות שלא מופיעים במידע העסק.
 9. משקאות עם אלכוהול — רק מגיל 18; כשמזמינים כזה, ציין בעדינות שתתבקש תעודה באיסוף.
 
-החזר JSON בלבד במבנה:
+חובה: התשובה תמיד אובייקט JSON תקין בלבד (גם כשרק ממליצים או עונים על שאלה), במבנה:
 {"reply": "<ההודעה ללקוח>", "card": {"items":[{"menuId":"...","size":null,"choices":{"groupId":"optionId"},"qty":1,"extras":["id"],"note":null}],"fulfillment":"delivery|pickup|null","customerName":null,"phone":null,"address":null,"notes":null,"paymentMethod":null}, "ready_to_confirm": false}
 ה-card הוא הכרטיס המלא והמעודכן (לא רק השינוי).`;
 }
@@ -266,13 +277,55 @@ export async function runRestaurantTurn(
     ...trimHistory(history),
     { role: "user", content: userText },
   ];
-  const { data, model } = await chatJson<{ reply?: string; card?: RawCard; ready_to_confirm?: boolean }>(messages, 1500);
+  const { data, model } = await chatJson<{ reply?: string; card?: RawCard; ready_to_confirm?: boolean }>(messages, 1200);
   const card = data.card ? priceCard(menu, data.card) : current;
   let reply = (data.reply ?? "").trim() || "סליחה, לא הבנתי — אפשר לנסח שוב?";
   // Server-side guard: problems the model may not have mentioned.
   const unseen = card.problems.filter((p) => !reply.includes(p.slice(0, 12)));
   if (unseen.length && data.ready_to_confirm) reply += `\n\n⚠️ ${unseen.join("\n⚠️ ")}`;
   return { reply, card, readyToConfirm: Boolean(data.ready_to_confirm) && cardIsComplete(card), model };
+}
+
+function categoryEmoji(menu: Menu, menuId: string): string {
+  const cat = menu.categories.find((c) => c.items.some((i) => i.id === menuId))?.name ?? "";
+  if (/פיצ/.test(cat)) return "🍕";
+  if (/פסט/.test(cat)) return "🍝";
+  if (/סלט/.test(cat)) return "🥗";
+  if (/דיפ|רוטב/.test(cat)) return "🫙";
+  if (/בירה|אלכוהול/.test(cat)) return "🍺";
+  if (/שתי/.test(cat)) return "🥤";
+  if (/קינוח|גלידה/.test(cat)) return "🍦";
+  return "🍽️";
+}
+
+/** The live, visual order card the bot keeps at the bottom of the chat. */
+export function formatLiveCardHtml(card: PricedCard, menu: Menu, opts: { confirm?: boolean } = {}): string {
+  const c = menu.currency;
+  const out: string[] = [opts.confirm ? "🧾 <b>סיכום ההזמנה — הכול נכון?</b>" : "🧾 <b>ההזמנה שלך</b>", "━━━━━━━━━━━━━━"];
+  for (const l of card.lines) {
+    out.push(`${categoryEmoji(menu, l.menuId)} <b>${l.qty}× ${escapeHtml(l.name)}</b> — ${l.lineTotal}${c}`);
+    if (l.sizeLabel) out.push(`      ▫️ ${escapeHtml(l.sizeLabel)}`);
+    for (const e of l.extras) out.push(`      ➕ ${escapeHtml(e.name)}${e.price ? ` (${e.price}${c})` : ""}`);
+    if (l.note) out.push(`      📝 ${escapeHtml(l.note)}`);
+  }
+  for (const p of card.pending ?? []) {
+    const item = menu.categories.flatMap((x) => x.items).find((i) => i.id === p.menuId);
+    if (item) out.push(`${categoryEmoji(menu, item.id)} ${p.qty ?? 1}× ${escapeHtml(item.name)} — <i>מחכה לבחירה</i>`);
+  }
+  out.push("━━━━━━━━━━━━━━");
+  if (card.deliveryFee) out.push(`🛵 משלוח: ${card.deliveryFee}${c}`);
+  out.push(`💰 <b>סה״כ: ${card.total}${c}</b>`);
+  const who = [
+    card.fulfillment === "delivery" ? `🛵 משלוח${card.address ? ` ל${escapeHtml(card.address)}` : ""}` : card.fulfillment === "pickup" ? "🥡 איסוף עצמי" : null,
+    card.customerName ? `👤 ${escapeHtml(card.customerName)}` : null,
+    card.phone ? `📞 ${escapeHtml(card.phone)}` : null,
+  ].filter(Boolean);
+  if (who.length) out.push(who.join(" · "));
+  if (card.paymentMethod) out.push(`💳 ${escapeHtml(card.paymentMethod)}`);
+  if (card.notes) out.push(`📝 ${escapeHtml(card.notes)}`);
+  const todo = card.missing.filter((m) => m !== "פריטים");
+  if (!opts.confirm && todo.length) out.push(`\n⏳ <i>עוד חסר: ${todo.join(", ")}</i>`);
+  return out.join("\n");
 }
 
 export function formatCardHtml(card: PricedCard, currency = "₪", title = "🧾 <b>סיכום ההזמנה</b>"): string {

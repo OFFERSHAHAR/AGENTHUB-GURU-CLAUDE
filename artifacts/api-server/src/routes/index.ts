@@ -32,6 +32,7 @@ import controlRoomRouter from "./control-room";
 import opensourceRouter from "./opensource";
 import customerBotsRouter, { bootstrapBotsFromEnv } from "./customer-bots";
 import { seedAgentCatalog } from "../services/agent-catalog";
+import { logAvailableGroqModels } from "../services/llm-json";
 import { requireAuth } from "../middleware/require-auth";
 
 const router: IRouter = Router();
@@ -73,6 +74,7 @@ router.use(customerBotsRouter);
 
 // Make sure the customer-agent catalog exists in the agents table (idempotent).
 void seedAgentCatalog().then(() => bootstrapBotsFromEnv());
+void logAvailableGroqModels();
 
 // Start daily 05:00 maintenance scheduler (non-blocking)
 startMaintenanceScheduler();

@@ -10,7 +10,16 @@ export interface LlmMessage {
   content: string;
 }
 
-const DEFAULT_GROQ_CHAIN = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "llama-3.1-8b-instant"];
+// Each Groq model has its own rate-limit bucket; unavailable ones fail fast (404) and are skipped.
+const DEFAULT_GROQ_CHAIN = [
+  "openai/gpt-oss-120b",
+  "moonshotai/kimi-k2-instruct-0905",
+  "qwen/qwen3-32b",
+  "meta-llama/llama-4-maverick-17b-128e-instruct",
+  "openai/gpt-oss-20b",
+  "meta-llama/llama-4-scout-17b-16e-instruct",
+];
+const unavailable = new Set<string>();
 
 function groqChain(): string[] {
   const env = process.env.GROQ_MODELS?.split(",").map((s) => s.trim()).filter(Boolean);
@@ -50,7 +59,21 @@ async function callOpenAiCompatible(
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(45_000),
   });
-  if (!res.ok) throw new Error(`${model} HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  if (!res.ok) {
+    const text = await res.text();
+    // JSON mode rejected a plain-text answer: the text itself is usually a good reply.
+    if (res.status === 400 && text.includes("json_validate_failed")) {
+      try {
+        const failed = (JSON.parse(text) as { error?: { failed_generation?: string } }).error?.failed_generation ?? "";
+        try { return extractJson(failed); } catch { if (failed.trim()) return { reply: failed.trim(), __plain: true }; }
+      } catch { /* fall through */ }
+    }
+    const err = new Error(`${model} HTTP ${res.status}: ${text.slice(0, 300)}`) as Error & { status?: number; retryAfter?: number };
+    err.status = res.status;
+    const m = text.match(/try again in ([\d.]+)s/);
+    if (m) err.retryAfter = Number(m[1]);
+    throw err;
+  }
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const content = data.choices?.[0]?.message?.content ?? "";
   return extractJson(content);
@@ -63,13 +86,27 @@ export async function chatJson<T = Record<string, unknown>>(
   const errors: string[] = [];
   const groqKey = process.env.GROQ_API_KEY;
   if (groqKey) {
-    for (const model of groqChain()) {
-      try {
-        const data = (await callOpenAiCompatible("https://api.groq.com/openai/v1", groqKey, model, messages, maxTokens)) as T;
-        return { data, model: `groq/${model}` };
-      } catch (err) {
-        errors.push(String(err instanceof Error ? err.message : err));
+    const chain = groqChain().filter((m) => !unavailable.has(m));
+    for (let pass = 0; pass < 2; pass++) {
+      let shortestWait = Infinity;
+      for (const model of chain) {
+        if (unavailable.has(model)) continue;
+        try {
+          const data = (await callOpenAiCompatible("https://api.groq.com/openai/v1", groqKey, model, messages, maxTokens)) as T;
+          return { data, model: `groq/${model}` };
+        } catch (err) {
+          const e = err as Error & { status?: number; retryAfter?: number };
+          if (e.status === 404) unavailable.add(model);
+          if (e.status === 429) shortestWait = Math.min(shortestWait, e.retryAfter ?? 5);
+          errors.push(String(e.message ?? e));
+        }
       }
+      // Everything rate-limited: wait once (max 12s) and try again.
+      if (pass === 0 && Number.isFinite(shortestWait) && shortestWait <= 12) {
+        await new Promise((r) => setTimeout(r, (shortestWait + 0.5) * 1000));
+        continue;
+      }
+      break;
     }
   }
   const openaiKey = process.env.OPENAI_API_KEY;
@@ -83,4 +120,17 @@ export async function chatJson<T = Record<string, unknown>>(
   }
   logger.error({ errors }, "[llm-json] all models failed");
   throw new Error(errors.length ? errors.join(" | ") : "no LLM API key configured (GROQ_API_KEY)");
+}
+
+/** Log which Groq models this key can use (once, at startup). */
+export async function logAvailableGroqModels(): Promise<void> {
+  const key = process.env.GROQ_API_KEY;
+  if (!key || process.env.NODE_ENV === "test") return;
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/models", { headers: { Authorization: `Bearer ${key}` } });
+    const data = (await res.json()) as { data?: { id: string }[] };
+    logger.info({ models: data.data?.map((m) => m.id) }, "[llm-json] groq models available");
+  } catch (err) {
+    logger.warn({ err }, "[llm-json] could not list groq models");
+  }
 }
